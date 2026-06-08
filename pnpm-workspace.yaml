@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Allow these packages to run their postinstall scripts. pnpm 11+ blocks them by default.
+# - sharp: downloads native binaries for Next.js image optimization.
+# - unrs-resolver: native resolver used by eslint-config-next.
+allowBuilds:
+  sharp: true
+  unrs-resolver: true

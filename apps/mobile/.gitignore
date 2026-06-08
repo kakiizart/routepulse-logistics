@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+.expo-shared/
+.turbo/
+dist/
+web-build/
+*.tsbuildinfo
+.env*.local
+
+# Native projects (we use Expo Go in Phase 0)
+ios/
+android/

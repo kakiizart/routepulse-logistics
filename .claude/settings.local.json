@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(pnpm *)",
+      "PowerShell(corepack *)",
+      "PowerShell(npm *)",
+      "PowerShell(cd \"C:\\\\Users\\\\Kim Kakiiza\\\\Desktop\\\\routepulse-logistics\\\\services\\\\api\"; if \\(-not \\(Test-Path .venv\\)\\) { python -m venv .venv }; & .\\\\.venv\\\\Scripts\\\\python.exe -m pip install --quiet --disable-pip-version-check -r requirements-dev.txt 2>&1 | Select-Object -Last 5; Write-Output \"=== pytest ===\"; & .\\\\.venv\\\\Scripts\\\\python.exe -m pytest 2>&1 | Select-Object -Last 15; Write-Output \"=== ruff ===\"; & .\\\\.venv\\\\Scripts\\\\python.exe -m ruff check . 2>&1 | Select-Object -Last 10; Write-Output \"=== mypy ===\"; & .\\\\.venv\\\\Scripts\\\\python.exe -m mypy app 2>&1 | Select-Object -Last 10)"
+    ]
+  }
+}

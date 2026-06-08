@@ -1,0 +1,67 @@
+# ---- OS / editors ----
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/*
+!.vscode/settings.json.example
+
+# ---- Node / pnpm ----
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---- Build outputs ----
+dist/
+build/
+out/
+.next/
+.turbo/
+.expo/
+.expo-shared/
+*.tsbuildinfo
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+.python-version
+
+# ---- Env / secrets ----
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+!.env.example
+
+# ---- Logs / coverage ----
+*.log
+coverage/
+.lcov
+htmlcov/
+
+# ---- Docker / infra ----
+infra/data/
+
+# ---- k6 ----
+tests/load/k6/results/
+
+# ---- Mobile ----
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+ios/
+android/

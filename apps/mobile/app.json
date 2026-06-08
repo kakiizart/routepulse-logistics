@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "RoutePulse Driver",
+    "slug": "routepulse-driver",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0b0f17"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.routepulse.driver"
+    },
+    "android": {
+      "package": "com.routepulse.driver",
+      "adaptiveIcon": {
+        "backgroundColor": "#0b0f17"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "apiBaseUrl": "http://localhost:8000"
+    }
+  }
+}
