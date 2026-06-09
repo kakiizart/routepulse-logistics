@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
     "./types": "./src/types.ts",
-    "./kpis": "./src/kpis.ts"
+    "./kpis": "./src/kpis.ts",
+    "./sample-data": "./src/sample-data/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
