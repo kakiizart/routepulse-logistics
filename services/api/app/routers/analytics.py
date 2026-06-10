@@ -9,10 +9,10 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
 @router.get("/kpis", response_model=KpiSnapshot)
-def get_kpis() -> KpiSnapshot:
-    return analytics_service.get_kpi_snapshot()
+async def get_kpis() -> KpiSnapshot:
+    return await analytics_service.get_kpi_snapshot()
 
 
 @router.get("/overview", response_model=AnalyticsOverview)
-def get_overview() -> AnalyticsOverview:
-    return analytics_service.get_overview()
+async def get_overview() -> AnalyticsOverview:
+    return await analytics_service.get_overview()

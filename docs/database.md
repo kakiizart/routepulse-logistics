@@ -146,8 +146,8 @@ policy recursion) drive three tiers:
 ## Applying locally
 
 ```powershell
-# 1. Start Postgres (first start auto-runs everything in supabase/migrations/)
-docker compose -f infra/docker-compose.yml up -d postgres
+# 1. Start Postgres + Redis (first start auto-runs everything in supabase/migrations/)
+docker compose -f infra/docker-compose.yml up -d
 
 # If the volume already exists from an earlier run, recreate it so the
 # migration re-runs:
@@ -166,3 +166,14 @@ Against Supabase (later phase): `supabase db push` for the migration, then run `
 and `policies.sql` via the SQL editor or `psql` against the project connection string.
 
 Connection string for local tools: `postgres://routepulse:routepulse@localhost:5432/routepulse`.
+
+## How the API uses it
+
+`services/api` connects on startup using `DATABASE_URL` / `REDIS_URL` (see
+`services/api/.env.example`). When Postgres is reachable, the repository layer
+(`services/api/app/repositories/`) serves all entity reads with async SQL; when it
+isn't (or `DATABASE_ENABLED=false`), the service layer falls back to bundled fixture
+data with identical response shapes. `GET /health` reports the live status of both
+connections. Repository behavior against the seeded database is covered by
+`services/api/tests/test_db_integration.py`, which skips itself when the
+containers are down.

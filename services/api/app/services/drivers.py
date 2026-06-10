@@ -1,15 +1,21 @@
 """Driver reads."""
 
 from app.db.fixtures import SAMPLE_DRIVERS
+from app.db.postgres import postgres
+from app.repositories import drivers as drivers_repo
 from app.schemas import Driver, DriverStatus
 
 
-def list_drivers(status: DriverStatus | None = None) -> list[Driver]:
+async def list_drivers(status: DriverStatus | None = None) -> list[Driver]:
+    if postgres.available:
+        return await drivers_repo.list_drivers(status=status)
     drivers = SAMPLE_DRIVERS
     if status is not None:
         drivers = [d for d in drivers if d.status == status]
     return drivers
 
 
-def get_driver(driver_id: str) -> Driver | None:
+async def get_driver(driver_id: str) -> Driver | None:
+    if postgres.available:
+        return await drivers_repo.get_driver(driver_id)
     return next((d for d in SAMPLE_DRIVERS if d.id == driver_id), None)

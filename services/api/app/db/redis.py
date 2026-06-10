@@ -48,5 +48,14 @@ class RedisClient:
             await self._client.aclose()
             self._client = None
 
+    async def ping(self) -> bool:
+        if self._client is None:
+            return False
+        try:
+            await self._client.ping()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
 
 redis_client = RedisClient()

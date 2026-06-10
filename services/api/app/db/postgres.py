@@ -53,5 +53,17 @@ class PostgresPool:
         records: list[asyncpg.Record] = await self.pool.fetch(query, *args)
         return records
 
+    async def fetchval(self, query: str, *args: Any) -> Any:
+        return await self.pool.fetchval(query, *args)
+
+    async def ping(self) -> bool:
+        if self._pool is None:
+            return False
+        try:
+            await self.fetchval("select 1")
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
 
 postgres = PostgresPool()

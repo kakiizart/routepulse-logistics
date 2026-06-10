@@ -1,5 +1,23 @@
 # services/api — FastAPI backend
 
+## Local database (Postgres + Redis)
+
+```powershell
+# From the repo root — first start auto-applies supabase/migrations/
+docker compose -f infra/docker-compose.yml up -d
+
+# Load the Erie demo seed (idempotent only on a fresh volume)
+Get-Content supabase/seed.sql | docker exec -i routepulse-postgres psql -U routepulse -d routepulse -v ON_ERROR_STOP=1
+
+# Sanity check
+docker exec routepulse-postgres psql -U routepulse -d routepulse -c "select code, status from routes order by code;"
+```
+
+With the containers up, the API serves reads from Postgres (`/health` shows
+`"database": "connected"`). Without them it falls back to bundled fixtures —
+same response shapes, fixture slugs instead of seed UUIDs. To force fixture
+mode explicitly, set `DATABASE_ENABLED=false` / `REDIS_ENABLED=false`.
+
 ## Run locally (without Docker)
 
 ```bash
@@ -32,6 +50,11 @@ Interactive docs: <http://localhost:8000/docs>.
 ```bash
 pytest
 ```
+
+Endpoint tests always run against fixtures (conftest pins `DATABASE_ENABLED=false`
+so assertions are deterministic). `tests/test_db_integration.py` runs the
+repository layer against the real seeded Postgres and is skipped automatically
+when the database is not running.
 
 ## Lint / typecheck
 

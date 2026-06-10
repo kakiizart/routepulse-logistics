@@ -1,0 +1,44 @@
+"""Analytics reads from Postgres (pre-aggregated analytics_snapshots rows)."""
+
+from app.db.postgres import postgres
+from app.repositories.base import eastern
+from app.schemas import KpiSnapshot
+from app.schemas.analytics import KpiKey
+
+_SELECT_DAILY = """
+select snapshot_date, total_deliveries, on_time_rate_pct, on_time_rate_range,
+       miles_saved, fuel_cost_saved_usd, late_risk_reduction_pct,
+       driver_efficiency_pct, route_efficiency_pct, avg_stops_per_hour, created_at
+from analytics_snapshots
+where period = 'daily'
+order by snapshot_date desc
+limit 1
+"""
+
+
+async def get_daily_kpi_snapshot() -> KpiSnapshot | None:
+    """Latest daily snapshot mapped onto the shared KpiSnapshot shape, if any."""
+    rows = await postgres.fetch(_SELECT_DAILY)
+    if not rows:
+        return None
+    row = rows[0]
+
+    values: dict[KpiKey, float] = {
+        "deliveriesToday": float(row["total_deliveries"]),
+        "onTimeDeliveryPct": float(row["on_time_rate_pct"]),
+        "milesSaved": float(row["miles_saved"]),
+        "fuelCostSavedUsd": float(row["fuel_cost_saved_usd"]),
+        "lateRiskReductionPct": float(row["late_risk_reduction_pct"]),
+    }
+    if row["driver_efficiency_pct"] is not None:
+        values["driverEfficiencyPct"] = float(row["driver_efficiency_pct"])
+    if row["route_efficiency_pct"] is not None:
+        values["routeEfficiencyPct"] = float(row["route_efficiency_pct"])
+    if row["avg_stops_per_hour"] is not None:
+        values["avgStopsPerHour"] = float(row["avg_stops_per_hour"])
+
+    ranges: dict[KpiKey, str] | None = None
+    if row["on_time_rate_range"] is not None:
+        ranges = {"onTimeDeliveryPct": row["on_time_rate_range"]}
+
+    return KpiSnapshot(generated_at=eastern(row["created_at"]), values=values, ranges=ranges)

@@ -1,15 +1,21 @@
 """Vehicle reads."""
 
 from app.db.fixtures import SAMPLE_VEHICLES
+from app.db.postgres import postgres
+from app.repositories import vehicles as vehicles_repo
 from app.schemas import Vehicle, VehicleStatus
 
 
-def list_vehicles(status: VehicleStatus | None = None) -> list[Vehicle]:
+async def list_vehicles(status: VehicleStatus | None = None) -> list[Vehicle]:
+    if postgres.available:
+        return await vehicles_repo.list_vehicles(status=status)
     vehicles = SAMPLE_VEHICLES
     if status is not None:
         vehicles = [v for v in vehicles if v.status == status]
     return vehicles
 
 
-def get_vehicle(vehicle_id: str) -> Vehicle | None:
+async def get_vehicle(vehicle_id: str) -> Vehicle | None:
+    if postgres.available:
+        return await vehicles_repo.get_vehicle(vehicle_id)
     return next((v for v in SAMPLE_VEHICLES if v.id == vehicle_id), None)

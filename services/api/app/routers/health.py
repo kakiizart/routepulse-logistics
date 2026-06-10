@@ -21,13 +21,15 @@ class HealthResponse(BaseModel):
 
 
 @router.get("/health", response_model=HealthResponse)
-def health() -> HealthResponse:
+async def health() -> HealthResponse:
     settings = get_settings()
+    database_ok = await postgres.ping()
+    redis_ok = await redis_client.ping()
     return HealthResponse(
         status="ok",
         service=settings.app_name,
         version=__version__,
         environment=settings.environment,
-        database="connected" if postgres.available else "unavailable (fixtures)",
-        redis="connected" if redis_client.available else "unavailable",
+        database="connected" if database_ok else "unavailable (fixtures)",
+        redis="connected" if redis_ok else "unavailable",
     )

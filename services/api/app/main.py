@@ -17,8 +17,11 @@ from app.routers import api_router, health
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
-    await postgres.connect()
-    await redis_client.connect()
+    settings = get_settings()
+    if settings.database_enabled:
+        await postgres.connect()
+    if settings.redis_enabled:
+        await redis_client.connect()
     yield
     await redis_client.disconnect()
     await postgres.disconnect()

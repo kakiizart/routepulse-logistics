@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     redis_url: str = Field(default="redis://localhost:6379/0")
     # Seconds to wait for Postgres/Redis on startup before falling back to fixtures.
     connect_timeout_seconds: float = 2.0
+    # Set false to skip connecting entirely (unit tests pin these to false so
+    # endpoint assertions always run against fixtures).
+    database_enabled: bool = True
+    redis_enabled: bool = True
 
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://localhost:19006"]
