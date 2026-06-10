@@ -16,8 +16,14 @@ Then:
 
 ```bash
 curl http://localhost:8000/health
-# {"status":"ok","service":"routepulse-api","version":"0.0.0","environment":"local"}
+# {"status":"ok","service":"routepulse-api","version":"0.0.0","environment":"local","database":"unavailable (fixtures)","redis":"unavailable"}
+curl http://localhost:8000/api/v1/drivers
+curl http://localhost:8000/api/v1/analytics/kpis
 ```
+
+Postgres/Redis are optional in development: the API tries to connect at startup and
+falls back to bundled Erie fixture data (mirroring `supabase/seed.sql`) when they are
+not running. See `docs/api.md` for the full endpoint list.
 
 Interactive docs: <http://localhost:8000/docs>.
 
@@ -46,13 +52,18 @@ docker run --rm -p 8000:8000 --env-file .env routepulse-api
 ```
 services/api/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py           # FastAPI app factory + middleware
-│   ├── config.py         # Pydantic Settings (env-driven)
-│   └── routers/
-│       └── health.py     # /health endpoint
-├── tests/
-│   └── test_health.py
+│   ├── main.py            # FastAPI app factory, lifespan, middleware
+│   ├── core/              # settings (env-driven), logging
+│   ├── db/                # Postgres pool, Redis client, fixtures/ (Erie seed data)
+│   ├── models/            # DB table mappings (filled in when live reads land)
+│   ├── schemas/           # Pydantic wire format — camelCase, mirrors packages/shared
+│   ├── routers/           # health + /api/v1: auth, drivers, vehicles, shipments,
+│   │                      #   routes, optimization, analytics, tracking
+│   ├── services/          # business reads behind the routers (fixtures today, SQL later)
+│   ├── optimization/      # OR-Tools VRP solver (later task)
+│   ├── websocket/         # live fleet/driver streams (later task)
+│   └── workers/           # background jobs (later task)
+├── tests/                 # pytest suite, one file per router
 ├── requirements.txt       # runtime deps
 ├── requirements-dev.txt   # + test/lint deps
 ├── pyproject.toml         # ruff / mypy / pytest config

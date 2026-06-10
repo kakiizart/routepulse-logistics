@@ -1,0 +1,64 @@
+"""Pydantic schemas — the API's wire format.
+
+Field names are snake_case in Python and serialize to camelCase JSON so responses
+match `packages/shared/src/types.ts` 1:1.
+"""
+
+from app.schemas.analytics import (
+    AnalyticsOverview,
+    FleetSummary,
+    KpiSnapshot,
+    RouteSummary,
+    ShipmentSummary,
+)
+from app.schemas.auth import AuthSession, LoginRequest, User
+from app.schemas.common import Address, LatLng
+from app.schemas.customer import Customer
+from app.schemas.driver import Driver
+from app.schemas.enums import (
+    DeliveryPriority,
+    DeliveryRiskLevel,
+    DriverStatus,
+    OptimizationJobStatus,
+    RouteStatus,
+    ShipmentStatus,
+    UserRole,
+    VehicleStatus,
+    VehicleType,
+)
+from app.schemas.optimization import OptimizationJob, OptimizationJobResult
+from app.schemas.route import Route, RouteStop
+from app.schemas.shipment import Shipment
+from app.schemas.tracking import DriverLocation
+from app.schemas.vehicle import Vehicle
+
+__all__ = [
+    "Address",
+    "AnalyticsOverview",
+    "AuthSession",
+    "Customer",
+    "DeliveryPriority",
+    "DeliveryRiskLevel",
+    "Driver",
+    "DriverLocation",
+    "DriverStatus",
+    "FleetSummary",
+    "KpiSnapshot",
+    "LatLng",
+    "LoginRequest",
+    "OptimizationJob",
+    "OptimizationJobResult",
+    "OptimizationJobStatus",
+    "Route",
+    "RouteStatus",
+    "RouteStop",
+    "RouteSummary",
+    "Shipment",
+    "ShipmentStatus",
+    "ShipmentSummary",
+    "User",
+    "UserRole",
+    "Vehicle",
+    "VehicleStatus",
+    "VehicleType",
+]

@@ -18,11 +18,15 @@ class Settings(BaseSettings):
     environment: str = Field(default="local", description="local | dev | staging | prod")
     log_level: str = "INFO"
 
+    api_v1_prefix: str = "/api/v1"
+
     database_url: str = Field(
         default="postgresql://routepulse:routepulse@localhost:5432/routepulse",
         description="SQLAlchemy / asyncpg DSN.",
     )
     redis_url: str = Field(default="redis://localhost:6379/0")
+    # Seconds to wait for Postgres/Redis on startup before falling back to fixtures.
+    connect_timeout_seconds: float = 2.0
 
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://localhost:19006"]

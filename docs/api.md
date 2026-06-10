@@ -1,14 +1,19 @@
 # API
 
-> Phase 0 only has `GET /health`. This document grows as endpoints land.
+> Phase 2 foundation: REST reads under `/api/v1` serve the Erie demo data. Endpoints
+> currently read seed-style fixtures (mirroring `supabase/seed.sql`); the service layer
+> swaps to live Postgres without changing any path or payload shape.
 
 ## Conventions
 
 - JSON in/out. UTF-8.
+- All payloads are **camelCase**, matching `packages/shared/src/types.ts` 1:1.
 - Timestamps are ISO-8601 with timezone (`2026-06-08T13:45:00-04:00`).
-- IDs are UUID v4.
-- Errors follow RFC 7807 problem details (planned, Phase 2).
-- Pagination uses `?limit=` + `?cursor=` (planned, Phase 2).
+- IDs are UUID v4 in production; demo data uses readable slugs (`drv-marcus-johnson`).
+- Errors follow RFC 7807 problem details (planned, later phase). For now: `{"detail": "..."}` with 4xx status.
+- Pagination uses `?limit=` + `?cursor=` (planned, later phase).
+
+OpenAPI is served at `/docs` (Swagger) and `/redoc`.
 
 ## Live endpoints
 
@@ -19,28 +24,81 @@
   "status": "ok",
   "service": "routepulse-api",
   "version": "0.0.0",
-  "environment": "local"
+  "environment": "local",
+  "database": "unavailable (fixtures)",
+  "redis": "unavailable"
 }
 ```
 
-200 = up. Used by Docker healthcheck, k6 smoke test, and uptime monitors later.
+200 = up. `database`/`redis` report `connected` when the Docker services are reachable;
+the API serves fixture data either way.
 
-## Planned endpoints (Phase 2+)
+### Auth (demo implementation)
 
-| Method | Path                                | Phase | Purpose                              |
-| ------ | ----------------------------------- | ----- | ------------------------------------ |
-| GET    | `/drivers`                          | 2     | List drivers + current status        |
-| GET    | `/drivers/{id}`                     | 2     | Driver detail                        |
-| GET    | `/vehicles`                         | 2     | List vehicles                        |
-| POST   | `/shipments/import`                 | 3     | CSV ingestion                        |
-| GET    | `/shipments`                        | 2     | List shipments                       |
-| POST   | `/routes/optimize`                  | 5     | Kick off optimization job (returns job id) |
-| GET    | `/routes/jobs/{id}`                 | 5     | Optimization job status              |
-| GET    | `/routes/today`                     | 3     | Today's assigned routes              |
-| GET    | `/routes/{id}/stops`                | 3     | Stops for a route                    |
-| POST   | `/routes/{id}/stops/{stopId}/pod`   | 4     | Proof of delivery upload             |
-| WS     | `/ws/fleet`                         | 6     | Dispatcher live fleet stream         |
-| WS     | `/ws/driver/{id}/location`          | 6     | Driver location upstream             |
-| GET    | `/kpis/today`                       | 3     | KPI snapshot                         |
+| Method | Path                  | Purpose                                                          |
+| ------ | --------------------- | ---------------------------------------------------------------- |
+| POST   | `/api/v1/auth/login`  | `{email, password}` → demo bearer token + user (any password for a seed account) |
+| GET    | `/api/v1/auth/me`     | Current user (mocked to the demo dispatcher until JWT auth lands) |
 
-OpenAPI is served at `/docs` (Swagger) and `/redoc` once endpoints exist.
+### Drivers
+
+| Method | Path                          | Purpose                                  |
+| ------ | ----------------------------- | ---------------------------------------- |
+| GET    | `/api/v1/drivers`             | List drivers. Filter: `?status=on_route` |
+| GET    | `/api/v1/drivers/{id}`        | Driver detail                            |
+
+### Vehicles
+
+| Method | Path                          | Purpose                                 |
+| ------ | ----------------------------- | --------------------------------------- |
+| GET    | `/api/v1/vehicles`            | List vehicles. Filter: `?status=active` |
+| GET    | `/api/v1/vehicles/{id}`       | Vehicle detail                          |
+
+### Shipments
+
+| Method | Path                                 | Purpose                                                    |
+| ------ | ------------------------------------ | ---------------------------------------------------------- |
+| GET    | `/api/v1/shipments`                  | List shipments. Filters: `?status=pending&priority=critical` |
+| GET    | `/api/v1/shipments/{id}`             | Shipment detail                                            |
+| GET    | `/api/v1/shipments/{id}/customer`    | Delivery customer (address, geo, instructions)             |
+
+### Routes
+
+| Method | Path                          | Purpose                                                  |
+| ------ | ----------------------------- | -------------------------------------------------------- |
+| GET    | `/api/v1/routes`              | List routes. Filters: `?status=in_progress&route_date=2026-06-08` |
+| GET    | `/api/v1/routes/today`        | Today's routes (fixtures pin "today" to 2026-06-08)      |
+| GET    | `/api/v1/routes/{id}`         | Route detail incl. ordered stops                         |
+| GET    | `/api/v1/routes/{id}/stops`   | Stops only                                               |
+
+### Optimization
+
+| Method | Path                                | Purpose                                            |
+| ------ | ----------------------------------- | -------------------------------------------------- |
+| GET    | `/api/v1/optimization/jobs`         | List solver runs (fixture: the 42.8-mi-saved morning run) |
+| GET    | `/api/v1/optimization/jobs/{id}`    | Job detail                                         |
+| POST   | `/api/v1/optimization/jobs`         | **501** until the OR-Tools task lands              |
+
+### Analytics
+
+| Method | Path                          | Purpose                                                    |
+| ------ | ----------------------------- | ---------------------------------------------------------- |
+| GET    | `/api/v1/analytics/kpis`      | Headline KPI snapshot (matches `KpiSnapshot` in shared)    |
+| GET    | `/api/v1/analytics/overview`  | Fleet/shipments/routes summaries + KPI snapshot in one call |
+
+### Tracking (REST; WebSocket stream is a later phase)
+
+| Method | Path                                  | Purpose                              |
+| ------ | ------------------------------------- | ------------------------------------ |
+| GET    | `/api/v1/tracking/fleet`              | Latest GPS ping per active driver    |
+| GET    | `/api/v1/tracking/drivers/{driverId}` | Latest ping for one driver (404 if none) |
+
+## Planned endpoints (later phases)
+
+| Method | Path                                | Purpose                              |
+| ------ | ----------------------------------- | ------------------------------------ |
+| POST   | `/api/v1/shipments/import`          | CSV ingestion                        |
+| POST   | `/api/v1/optimization/jobs`         | Kick off OR-Tools run (returns job id) |
+| POST   | `/api/v1/routes/{id}/stops/{stopId}/pod` | Proof of delivery upload        |
+| WS     | `/ws/fleet`                         | Dispatcher live fleet stream         |
+| WS     | `/ws/driver/{id}/location`          | Driver location upstream             |
