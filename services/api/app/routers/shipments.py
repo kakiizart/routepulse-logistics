@@ -1,11 +1,31 @@
 """Shipment endpoints."""
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, UploadFile, status
 
 from app.schemas import Customer, DeliveryPriority, Shipment, ShipmentStatus
+from app.schemas.imports import ShipmentImportResult
+from app.services import shipment_import as import_service
 from app.services import shipments as shipment_service
+from app.services.shipment_import import ManifestError
 
 router = APIRouter(prefix="/shipments", tags=["shipments"])
+
+_MAX_MANIFEST_BYTES = 5 * 1024 * 1024  # 5 MB is plenty for a day's manifest
+
+
+@router.post("/import", response_model=ShipmentImportResult)
+async def import_shipments(file: UploadFile, persist: bool = False) -> ShipmentImportResult:
+    """Validate an uploaded CSV delivery manifest; persist clean rows with ?persist=true."""
+    content = await file.read()
+    if len(content) > _MAX_MANIFEST_BYTES:
+        raise HTTPException(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Manifest exceeds the 5 MB upload limit.",
+        )
+    try:
+        return await import_service.import_manifest(content, persist=persist)
+    except ManifestError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[Shipment])

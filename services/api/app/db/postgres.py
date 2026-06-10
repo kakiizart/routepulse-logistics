@@ -56,6 +56,10 @@ class PostgresPool:
     async def fetchval(self, query: str, *args: Any) -> Any:
         return await self.pool.fetchval(query, *args)
 
+    async def execute(self, query: str, *args: Any) -> str:
+        status: str = await self.pool.execute(query, *args)
+        return status
+
     async def ping(self) -> bool:
         if self._pool is None:
             return False

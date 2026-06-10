@@ -61,6 +61,7 @@ the API serves fixture data either way.
 | GET    | `/api/v1/shipments`                  | List shipments. Filters: `?status=pending&priority=critical` |
 | GET    | `/api/v1/shipments/{id}`             | Shipment detail                                            |
 | GET    | `/api/v1/shipments/{id}/customer`    | Delivery customer (address, geo, instructions)             |
+| POST   | `/api/v1/shipments/import`           | Validate a CSV manifest (multipart `file`); `?persist=true` saves clean rows. See `docs/shipment-import.md` |
 
 ### Routes
 
@@ -97,7 +98,6 @@ the API serves fixture data either way.
 
 | Method | Path                                | Purpose                              |
 | ------ | ----------------------------------- | ------------------------------------ |
-| POST   | `/api/v1/shipments/import`          | CSV ingestion                        |
 | POST   | `/api/v1/optimization/jobs`         | Kick off OR-Tools run (returns job id) |
 | POST   | `/api/v1/routes/{id}/stops/{stopId}/pod` | Proof of delivery upload        |
 | WS     | `/ws/fleet`                         | Dispatcher live fleet stream         |

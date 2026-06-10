@@ -1,0 +1,11 @@
+Customer Name,Address,City,State,ZIP,Delivery Time Window,Package Weight,Priority,Special Instructions
+Bayfront Medical Supply,235 W Bayfront Pkwy,Erie,PA,16507,08:30 - 10:30,86,high,Use rear loading dock — buzz for the supply coordinator
+Erie Dental Group,4520 Peach St,Erie,PA,16509,09:00 - 11:00,18,normal,Front desk signs for all packages
+Presque Isle Pharmacy,301 Peninsula Dr,Erie,PA,16505,08:00 - 09:30,3,urgent,Pharmacist signature required
+Lakeview Clinic,1812 W Lake Rd,Erie,PA,16505,11:00 - 13:00,14,high,Side entrance after 11 AM
+Harbor Logistics,100 E Bayfront Pkwy,Erie,PA,16507,09:00 - 12:00,42,normal,Bay 4 — check in at the security shed
+Millcreek Family Practice,3330 Liberty St,Erie,PA,16508,10:00 - 12:00,6,normal,Hand lab samples directly to a nurse
+Lakeshore Veterinary,5118 West Ridge Rd,Erie,PA,16506,13:00 - 15:00,55,low,Ring after-hours bell if before 8 AM
+Eastside Auto Parts,2901 Buffalo Rd,Erie,PA,16510,10:00 - 14:00,88,low,Rear roll-up door for heavy boxes
+Edinboro Office Solutions,412 East 12th St,Erie,PA,16503,09:30 - 12:30,41,normal,Receiving accepts packages 9 AM - 4 PM
+Northcoast Restaurant Supply,1640 East Lake Rd,Erie,PA,16511,09:00 - 10:30,64,normal,Walk-in cooler at the rear of the warehouse

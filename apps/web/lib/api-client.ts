@@ -60,6 +60,47 @@ export interface AnalyticsOverview {
   kpis: KpiSnapshot;
 }
 
+// ---- CSV shipment import (mirrors services/api/app/schemas/imports.py) ----
+
+export type ImportRowStatus = 'valid' | 'review' | 'duplicate';
+
+export interface ImportRow {
+  rowNumber: number;
+  customerName: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  deliveryWindow: string;
+  packageWeight: number | null;
+  priority: string;
+  specialInstructions: string | null;
+  status: ImportRowStatus;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface ImportSummary {
+  totalRows: number;
+  validRows: number;
+  reviewRows: number;
+  duplicateRows: number;
+  highPriorityRows: number;
+}
+
+export interface ImportPersistence {
+  customersCreated: number;
+  shipmentsCreated: number;
+  skippedExisting: number;
+  message: string | null;
+}
+
+export interface ShipmentImportResult {
+  summary: ImportSummary;
+  rows: ImportRow[];
+  persistence: ImportPersistence | null;
+}
+
 // ---------------------------------------------------------------------------
 // Fetch helper
 // ---------------------------------------------------------------------------
@@ -108,3 +149,34 @@ export const getShipmentCustomer = (shipmentId: string) =>
   fetchJson<Customer>(`/api/v1/shipments/${shipmentId}/customer`);
 export const getKpis = () => fetchJson<KpiSnapshot>('/api/v1/analytics/kpis');
 export const getOverview = () => fetchJson<AnalyticsOverview>('/api/v1/analytics/overview');
+
+/** Upload a CSV manifest for validation. Runs in the browser; uploads get a longer timeout. */
+export async function uploadShipmentManifest(
+  file: File,
+  options?: { persist?: boolean },
+): Promise<ShipmentImportResult> {
+  const form = new FormData();
+  form.append('file', file);
+  const query = options?.persist ? '?persist=true' : '';
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/v1/shipments/import${query}`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (cause) {
+    throw new ApiError(`API unreachable at ${API_BASE_URL}: ${String(cause)}`);
+  }
+  if (!response.ok) {
+    let detail = `Upload failed with ${response.status}`;
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // keep the generic message
+    }
+    throw new ApiError(detail, response.status);
+  }
+  return (await response.json()) as ShipmentImportResult;
+}

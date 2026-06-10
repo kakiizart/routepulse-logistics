@@ -1,0 +1,13 @@
+Customer Name,Address,City,State,ZIP,Delivery Time Window,Package Weight,Priority,Special Instructions
+Bayfront Medical Supply,235 W Bayfront Pkwy,Erie,PA,16507,08:30 - 10:30,86,high,Clean row for comparison
+,400 State St,Erie,PA,16501,09:00 - 11:00,12,normal,Missing customer name
+Erie Dental Group,,Erie,PA,16509,09:00 - 11:00,18,normal,Missing address
+Presque Isle Pharmacy,301 Peninsula Dr,Erie,PA,ABC12,08:00 - 09:30,3,urgent,Bad ZIP code
+Lakeview Clinic,1812 W Lake Rd,Erie,PA,16505,11:00 - 13:00,14,ASAP,Invalid priority value
+Harbor Logistics,100 E Bayfront Pkwy,Erie,PA,16507,09:00 - 12:00,-42,normal,Negative package weight
+Steelworks Fabrication,2640 W 12th St,Erie,PA,16505,10:00 - 14:00,2200,low,Industrial press part — exceeds normal capacity
+Millcreek Family Practice,Liberty Street,Erie,PA,16508,10:00 - 12:00,6,normal,Suspicious address — no street number
+Lakeshore Veterinary,5118 West Ridge Rd,Erie,PA,16506,,55,low,Missing delivery time window
+Eastside Auto Parts,2901 Buffalo Rd,Erie,PA,16510,14:00 - 12:00,88,low,Window ends before it starts
+Niagara Imports,55 Delaware Ave,Buffalo,NY,14201,09:00 - 12:00,30,normal,Outside the Erie service area
+Bayfront Medical Supply,235 W Bayfront Pkwy,Erie,PA,16507,12:00 - 14:00,20,normal,Duplicate of row 1
