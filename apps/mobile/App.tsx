@@ -1,48 +1,25 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { NavigationContext, type ScreenName } from './src/navigation';
+import { DriverHomeScreen } from './src/screens/DriverHomeScreen';
+import { ProofOfDeliveryScreen } from './src/screens/ProofOfDeliveryScreen';
+import { RouteMapScreen } from './src/screens/RouteMapScreen';
+import { StopDetailsScreen } from './src/screens/StopDetailsScreen';
+
+const SCREENS: Record<ScreenName, () => React.JSX.Element> = {
+  home: DriverHomeScreen,
+  stopDetails: StopDetailsScreen,
+  proofOfDelivery: ProofOfDeliveryScreen,
+  routeMap: RouteMapScreen,
+};
 
 export default function App() {
+  const [screen, setScreen] = useState<ScreenName>('home');
+  const navigation = useMemo(() => ({ screen, navigate: setScreen }), [screen]);
+  const Screen = SCREENS[screen];
+
   return (
-    <View style={styles.container}>
-      <StatusBar style="light" />
-      <Text style={styles.eyebrow}>PHASE 0 — FOUNDATION</Text>
-      <Text style={styles.title}>RoutePulse Driver</Text>
-      <Text style={styles.body}>
-        Today's route, stop details, and proof of delivery will land here in Phase 4.
-      </Text>
-      <Text style={styles.footer}>Erie, Pennsylvania · Last-mile logistics</Text>
-    </View>
+    <NavigationContext.Provider value={navigation}>
+      <Screen />
+    </NavigationContext.Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0b0f17',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    gap: 12,
-  },
-  eyebrow: {
-    color: '#38bdf8',
-    fontSize: 11,
-    letterSpacing: 3,
-  },
-  title: {
-    color: '#e6edf3',
-    fontSize: 28,
-    fontWeight: '600',
-  },
-  body: {
-    color: 'rgba(230,237,243,0.7)',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  footer: {
-    color: 'rgba(230,237,243,0.4)',
-    fontSize: 11,
-    marginTop: 24,
-  },
-});

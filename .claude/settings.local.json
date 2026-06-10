@@ -9,7 +9,10 @@
       "Bash(git -C \"C:/Users/Kim Kakiiza/Desktop/routepulse-logistics\" log --oneline -5)",
       "PowerShell(Rename-Item *)",
       "PowerShell(New-Item *)",
-      "PowerShell(Remove-Item *)"
+      "PowerShell(Remove-Item *)",
+      "PowerShell(git diff *)",
+      "PowerShell(git checkout *)",
+      "PowerShell(npx expo export --platform android --output-dir .expo-export-test 2>&1 | Select-Object -Last 10)"
     ]
   }
 }

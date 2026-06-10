@@ -114,6 +114,8 @@ export interface Customer {
   name: string;
   address: Address;
   location: LatLng;
+  /** Receiving contact shown to drivers, e.g. "Sarah Mitchell". */
+  contactName?: string;
   contactPhone: string;
   contactEmail?: string;
   /** Optional dock/back-door instructions surfaced on the driver app. */

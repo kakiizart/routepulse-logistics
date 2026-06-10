@@ -16,7 +16,10 @@ config.resolver.nodeModulesPaths = [
   path.resolve(workspaceRoot, 'node_modules'),
 ];
 
-config.resolver.disableHierarchicalLookup = true;
+// Hierarchical lookup must stay ON for pnpm's isolated linker: Metro follows
+// symlinks into node_modules/.pnpm/<pkg>/node_modules/<dep> and needs to walk
+// up from the real path to find sibling dependencies (e.g. expo-modules-core).
+config.resolver.disableHierarchicalLookup = false;
 config.resolver.unstable_enableSymlinks = true;
 config.resolver.unstable_enablePackageExports = true;
 
