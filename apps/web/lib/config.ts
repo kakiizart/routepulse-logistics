@@ -1,0 +1,12 @@
+/** Runtime configuration sourced from environment variables. */
+
+/**
+ * FastAPI base URL. NEXT_PUBLIC_ so the same value works in server components
+ * today and in client components later (live tracking, Phase 6).
+ */
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000'
+).replace(/\/$/, '');
+
+/** Per-request timeout. Fail fast so pages fall back to demo data quickly. */
+export const API_TIMEOUT_MS = 3_000;

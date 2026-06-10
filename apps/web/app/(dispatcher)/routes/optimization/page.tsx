@@ -9,8 +9,10 @@ import { MetricCard } from '@/components/MetricCard';
 import { PageHeader } from '@/components/PageHeader';
 import { Panel } from '@/components/Panel';
 import { RouteCard } from '@/components/RouteCard';
+import { DataSourceNotice } from '@/components/DataSourceNotice';
 import { StatusBadge, type BadgeTone } from '@/components/StatusBadge';
-import { LIVE_ROUTES, OPTIMIZATION, vehicleById } from '@/lib/demo-data';
+import { OPTIMIZATION } from '@/lib/demo-data';
+import { loadFleetData } from '@/lib/live-data';
 
 export const metadata: Metadata = { title: 'Route Optimization — RoutePulse' };
 
@@ -21,36 +23,51 @@ const SETUP_CONSTRAINTS = [
   'Prioritize high-priority deliveries',
 ];
 
-const ROUTE_RESULTS: { code: string; status: string; tone: BadgeTone }[] = [
-  { code: 'ERP-104', status: 'Optimized', tone: 'success' },
-  { code: 'ERP-112', status: 'At Risk', tone: 'warning' },
-  { code: 'ERP-118', status: 'Ready to Publish', tone: 'info' },
-  { code: 'ERP-121', status: 'Needs Review', tone: 'warning' },
-];
+/** Mocked solver-result decorations by route code (real results arrive with OR-Tools). */
+const RESULT_STATUS: Record<string, { status: string; tone: BadgeTone }> = {
+  'ERP-104': { status: 'Optimized', tone: 'success' },
+  'ERP-112': { status: 'At Risk', tone: 'warning' },
+  'ERP-118': { status: 'Ready to Publish', tone: 'info' },
+  'ERP-121': { status: 'Needs Review', tone: 'warning' },
+};
 
-const CONSTRAINT_ROWS = [
-  { vehicleId: 'veh-truck-04', loadPct: 88, shift: '8:00 – 17:00', status: 'Available', tone: 'success' as BadgeTone },
-  { vehicleId: 'veh-truck-12', loadPct: 76, shift: '7:30 – 16:30', status: 'On Route', tone: 'info' as BadgeTone },
-  { vehicleId: 'veh-truck-18', loadPct: 64, shift: '7:15 – 16:15', status: 'On Route', tone: 'info' as BadgeTone },
-  { vehicleId: 'veh-truck-21', loadPct: 91, shift: '7:30 – 16:30', status: 'On Route', tone: 'info' as BadgeTone },
-];
+/** Load factors + shifts by truck label (not modeled by the API yet). */
+const CONSTRAINT_EXTRAS: Record<string, { loadPct: number; shift: string; status: string; tone: BadgeTone }> = {
+  'Truck 04': { loadPct: 88, shift: '8:00 – 17:00', status: 'Available', tone: 'success' },
+  'Truck 12': { loadPct: 76, shift: '7:30 – 16:30', status: 'On Route', tone: 'info' },
+  'Truck 18': { loadPct: 64, shift: '7:15 – 16:15', status: 'On Route', tone: 'info' },
+  'Truck 21': { loadPct: 91, shift: '7:30 – 16:30', status: 'On Route', tone: 'info' },
+};
 
-const DRIVER_BY_VEHICLE: Record<string, string> = Object.fromEntries(
-  LIVE_ROUTES.map((r) => [r.vehicle.id, r.driver.fullName]),
-);
+export default async function RouteOptimizationPage() {
+  const { liveRoutes, vehicles, kpis, live } = await loadFleetData();
+  const kpi = kpis.values;
 
-export default function RouteOptimizationPage() {
-  const o = OPTIMIZATION;
+  // Optimization run numbers stay mocked until the OR-Tools task; savings KPIs
+  // and fleet inputs come from the API when it is available.
+  const o = {
+    ...OPTIMIZATION,
+    milesSaved: kpi.milesSaved,
+    fuelSavedUsd: kpi.fuelCostSavedUsd,
+    lateRiskReductionPct: kpi.lateRiskReductionPct,
+    vehicles: vehicles.length,
+    stops: kpi.deliveriesToday,
+  };
 
-  const constraintRows = CONSTRAINT_ROWS.map((row) => {
-    const vehicle = vehicleById(row.vehicleId);
+  const constraintRows = liveRoutes.map((r) => {
+    const extra = CONSTRAINT_EXTRAS[r.vehicle.label] ?? {
+      loadPct: 75,
+      shift: '8:00 – 17:00',
+      status: 'On Route',
+      tone: 'info' as BadgeTone,
+    };
     return {
-      truck: <span className="font-bold text-slate-900">{vehicle.label}</span>,
-      driver: DRIVER_BY_VEHICLE[vehicle.id],
-      capacity: `${vehicle.capacityWeightLb.toLocaleString('en-US')} lb`,
-      load: <span className="font-semibold">{row.loadPct}%</span>,
-      shift: row.shift,
-      status: <StatusBadge tone={row.tone}>{row.status}</StatusBadge>,
+      truck: <span className="font-bold text-slate-900">{r.vehicle.label}</span>,
+      driver: r.driver.fullName,
+      capacity: `${r.vehicle.capacityWeightLb.toLocaleString('en-US')} lb`,
+      load: <span className="font-semibold">{extra.loadPct}%</span>,
+      shift: extra.shift,
+      status: <StatusBadge tone={extra.tone}>{extra.status}</StatusBadge>,
     };
   });
 
@@ -60,6 +77,8 @@ export default function RouteOptimizationPage() {
         title="Route Optimization"
         description="Assign shipments to trucks using distance, capacity, traffic, and delivery time-window constraints."
       />
+
+      <DataSourceNotice live={live} />
 
       <div className="grid gap-6 xl:grid-cols-[280px_1fr_300px]">
         {/* Setup rail */}
@@ -226,19 +245,19 @@ export default function RouteOptimizationPage() {
               <Icon name="filter" className="h-3.5 w-3.5" />
             </Button>
           </div>
-          {ROUTE_RESULTS.map(({ code, status, tone }) => {
-            const r = LIVE_ROUTES.find((x) => x.code === code)!;
+          {liveRoutes.map((r) => {
+            const result = RESULT_STATUS[r.code] ?? { status: 'Optimized', tone: 'success' as BadgeTone };
             return (
               <RouteCard
-                key={code}
-                code={code}
+                key={r.code}
+                code={r.code}
                 driver={r.driver.fullName}
                 vehicle={r.vehicle.label}
                 stops={r.stopsTotal}
                 miles={r.miles}
                 efficiencyPct={r.efficiencyPct}
-                status={status}
-                statusTone={tone}
+                status={result.status}
+                statusTone={result.tone}
               />
             );
           })}

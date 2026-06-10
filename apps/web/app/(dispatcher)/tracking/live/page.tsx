@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { LiveFeed } from '@/components/ActivityFeed';
 import { AlertCard } from '@/components/AlertCard';
+import { DataSourceNotice } from '@/components/DataSourceNotice';
 import { Icon } from '@/components/icons';
 import { MapPlaceholder, MapZoomControls, SegmentedControl } from '@/components/MapPlaceholder';
 import { MetricCard } from '@/components/MetricCard';
@@ -8,7 +9,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { Panel } from '@/components/Panel';
 import { ProgressBar } from '@/components/ProgressBar';
 import { StatusBadge } from '@/components/StatusBadge';
-import { FLEET_DAY, LIVE_ROUTES, STATUS_TONE, progressPct } from '@/lib/demo-data';
+import { FLEET_DAY, STATUS_TONE, progressPct } from '@/lib/demo-data';
+import { loadFleetData } from '@/lib/live-data';
 
 export const metadata: Metadata = { title: 'Live Tracking — RoutePulse' };
 
@@ -28,7 +30,19 @@ const SEQUENCE = [
   { label: 'Stop 14', time: 'Est 12:15 PM', state: 'upcoming' as const },
 ];
 
-export default function LiveTrackingPage() {
+export default async function LiveTrackingPage() {
+  const { liveRoutes, drivers, overview, live } = await loadFleetData();
+
+  const activeDrivers = overview?.fleet.driversTotal ?? drivers.length;
+  const driversOnRoute = overview?.fleet.driversByStatus['on_route'] ?? FLEET_DAY.driversOnRoute;
+  const stopsCompleted = overview?.routes.stopsCompleted ?? FLEET_DAY.stopsCompleted;
+  const totalStops = overview?.routes.stopsTotal ?? FLEET_DAY.totalStops;
+  const stopsCompletedPct =
+    totalStops > 0 ? Math.round((stopsCompleted / totalStops) * 100) : FLEET_DAY.stopsCompletedPct;
+  const routesOnTime = liveRoutes.filter((r) => r.status === 'On Time').length;
+  const routesAtRisk = liveRoutes.filter((r) => r.status === 'At Risk').length;
+  const routesDelayed = liveRoutes.filter((r) => r.status === 'Delayed').length;
+
   return (
     <>
       <PageHeader
@@ -36,21 +50,23 @@ export default function LiveTrackingPage() {
         description="Monitor active drivers, delivery progress, route deviations, and real-time ETA risk."
       />
 
+      <DataSourceNotice live={live} />
+
       {/* KPI row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard
           label="Active Drivers"
-          value={String(FLEET_DAY.activeDrivers)}
+          value={String(activeDrivers)}
           icon="users"
-          delta={`${FLEET_DAY.driversOnRoute} on route`}
+          delta={`${driversOnRoute} on route`}
           deltaTone="positive"
         />
         <MetricCard
           label="Stops Completed"
-          value={String(FLEET_DAY.stopsCompleted)}
-          unit={`/ ${FLEET_DAY.totalStops}`}
+          value={String(stopsCompleted)}
+          unit={`/ ${totalStops}`}
           icon="checkCircle"
-          delta={`${FLEET_DAY.stopsCompletedPct}%`}
+          delta={`${stopsCompletedPct}%`}
           deltaTone="neutral"
         />
         <MetricCard
@@ -61,8 +77,13 @@ export default function LiveTrackingPage() {
           deltaTone="negative"
           variant="warning"
         />
-        <MetricCard label="Routes On Time" value={String(FLEET_DAY.routesOnTime)} icon="checkCircle" deltaTone="positive" />
-        <MetricCard label="At-Risk Routes" value={String(FLEET_DAY.routesAtRisk + 1)} icon="alertTriangle" sub="Incl. 1 delayed" />
+        <MetricCard label="Routes On Time" value={String(routesOnTime)} icon="checkCircle" deltaTone="positive" />
+        <MetricCard
+          label="At-Risk Routes"
+          value={String(routesAtRisk + routesDelayed)}
+          icon="alertTriangle"
+          sub={`Incl. ${routesDelayed} delayed`}
+        />
         <MetricCard
           label="Live GPS Updates"
           value={`${FLEET_DAY.gpsUpdatePct}%`}
@@ -75,7 +96,7 @@ export default function LiveTrackingPage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-[300px_1fr_320px]">
         <section aria-label="Active routes" className="space-y-3">
           <h2 className="text-base font-semibold text-slate-900">Active Routes</h2>
-          {LIVE_ROUTES.map((r) => (
+          {liveRoutes.map((r) => (
             <article
               key={r.code}
               className={`rounded-lg border border-slate-200 border-l-4 bg-white p-4 shadow-card ${BORDER[r.status]}`}

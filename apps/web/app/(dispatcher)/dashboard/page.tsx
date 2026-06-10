@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ActivityFeed } from '@/components/ActivityFeed';
 import { AlertCard } from '@/components/AlertCard';
 import { Button } from '@/components/Button';
+import { DataSourceNotice } from '@/components/DataSourceNotice';
 import { DataTable } from '@/components/DataTable';
 import { Icon } from '@/components/icons';
 import { MapPlaceholder, MapZoomControls, SegmentedControl } from '@/components/MapPlaceholder';
@@ -10,22 +11,21 @@ import { PageHeader } from '@/components/PageHeader';
 import { Panel } from '@/components/Panel';
 import { ProgressBar } from '@/components/ProgressBar';
 import { StatusBadge } from '@/components/StatusBadge';
-import {
-  LIVE_ROUTES,
-  SCHEDULED_ROUTE,
-  STATUS_TONE,
-  kpi,
-  onTimeRange,
-  progressPct,
-} from '@/lib/demo-data';
+import { STATUS_TONE, progressPct } from '@/lib/demo-data';
+import { loadFleetData } from '@/lib/live-data';
 
 export const metadata: Metadata = { title: 'Overview — RoutePulse' };
 
 const EFFICIENCY_COLOR = (pct: number) =>
   pct >= 90 ? 'text-emerald-600' : pct >= 85 ? 'text-amber-600' : 'text-red-600';
 
-export default function DashboardPage() {
-  const fleetRows = [...LIVE_ROUTES, SCHEDULED_ROUTE].map((r) => ({
+export default async function DashboardPage() {
+  const { liveRoutes, scheduledRoutes, kpis, overview, live } = await loadFleetData();
+  const kpi = kpis.values;
+  const onTimeRange = kpis.ranges?.onTimeDeliveryPct ?? '91–94%';
+  const stopsAtRisk = overview?.shipments.atRisk ?? 2;
+
+  const fleetRows = [...liveRoutes, ...scheduledRoutes].map((r) => ({
     code: <span className="font-bold text-slate-900">{r.code}</span>,
     driver: r.driver.fullName,
     truck: r.vehicle.label,
@@ -57,13 +57,15 @@ export default function DashboardPage() {
         description="Fleet-wide KPIs, live route status, and dispatch risk for today's Erie operating day."
       />
 
+      <DataSourceNotice live={live} />
+
       {/* KPI row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard
           label="Active Routes"
-          value={String(LIVE_ROUTES.length + 1)}
+          value={String(liveRoutes.length + scheduledRoutes.length)}
           icon="route"
-          delta={`${LIVE_ROUTES.length} in progress`}
+          delta={`${liveRoutes.length} in progress`}
           deltaTone="neutral"
           sparkline={[3, 4, 4, 5, 4, 5, 5]}
         />
@@ -102,7 +104,7 @@ export default function DashboardPage() {
           label="Late-Risk Reduction"
           value={`${kpi.lateRiskReductionPct}%`}
           icon="alertTriangle"
-          sub="2 stops currently at risk"
+          sub={`${stopsAtRisk} stops currently at risk`}
         />
       </div>
 

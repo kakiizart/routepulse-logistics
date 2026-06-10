@@ -1,22 +1,16 @@
 import type { Metadata } from 'next';
-import { SAMPLE_CUSTOMERS, SAMPLE_SHIPMENTS, type Shipment } from '@routepulse/shared';
+import { type Shipment } from '@routepulse/shared';
 import { ActionBar } from '@/components/ActionBar';
 import { Button, ButtonLink } from '@/components/Button';
+import { DataSourceNotice } from '@/components/DataSourceNotice';
 import { DataTable } from '@/components/DataTable';
 import { Icon, type IconName } from '@/components/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Panel } from '@/components/Panel';
 import { StatusBadge, type BadgeTone } from '@/components/StatusBadge';
+import { loadImportData } from '@/lib/live-data';
 
 export const metadata: Metadata = { title: 'Shipment Import — RoutePulse' };
-
-const VALIDATION_SUMMARY: { value: number; label: string; icon: IconName; tone: string }[] = [
-  { value: 124, label: 'Total stops', icon: 'history', tone: 'bg-slate-100 text-slate-600' },
-  { value: 119, label: 'Valid addresses', icon: 'checkCircle', tone: 'bg-emerald-50 text-emerald-600' },
-  { value: 5, label: 'Need review', icon: 'alertTriangle', tone: 'bg-red-50 text-red-600' },
-  { value: 3, label: 'High priority', icon: 'zap', tone: 'bg-blue-50 text-blue-600' },
-  { value: 2, label: 'Duplicates detected', icon: 'file', tone: 'bg-amber-50 text-amber-600' },
-];
 
 const IMPORT_RULES: { label: string; done: boolean }[] = [
   { label: 'Customer Name', done: true },
@@ -43,13 +37,13 @@ const PRIORITY_TONE: Record<Shipment['priority'], BadgeTone> = {
   critical: 'danger',
 };
 
-/** Preview rows pulled from the seeded Erie shipments (weights in lb). */
-const PREVIEW_IDS: { shipmentId: string; status: 'valid' | 'review' | 'missing-window' }[] = [
-  { shipmentId: 'shp-2026-0001', status: 'valid' }, // Bayfront Medical Supply
-  { shipmentId: 'shp-2026-0006', status: 'valid' }, // Erie Dental Group
-  { shipmentId: 'shp-2026-0011', status: 'review' }, // Lakeview Clinic
-  { shipmentId: 'shp-2026-0002', status: 'valid' }, // Harbor Logistics
-  { shipmentId: 'shp-2026-0019', status: 'missing-window' }, // Northcoast Restaurant Supply
+/** Mocked validation outcomes by preview-row position (CSV import is a later phase). */
+const ROW_VALIDATION: ('valid' | 'review' | 'missing-window')[] = [
+  'valid',
+  'valid',
+  'review',
+  'valid',
+  'missing-window',
 ];
 
 function windowLabel(s: Shipment) {
@@ -58,13 +52,22 @@ function windowLabel(s: Shipment) {
   return `${fmt(s.windowStart)} – ${fmt(s.windowEnd)}`;
 }
 
-export default function ShipmentImportPage() {
-  const previewRows = PREVIEW_IDS.map(({ shipmentId, status }) => {
-    const shipment = SAMPLE_SHIPMENTS.find((s) => s.id === shipmentId)!;
-    const customer = SAMPLE_CUSTOMERS.find((c) => c.id === shipment.customerId)!;
+export default async function ShipmentImportPage() {
+  const { rows, totalStops, live } = await loadImportData();
+
+  const validationSummary: { value: number; label: string; icon: IconName; tone: string }[] = [
+    { value: totalStops, label: 'Total stops', icon: 'history', tone: 'bg-slate-100 text-slate-600' },
+    { value: totalStops - 5, label: 'Valid addresses', icon: 'checkCircle', tone: 'bg-emerald-50 text-emerald-600' },
+    { value: 5, label: 'Need review', icon: 'alertTriangle', tone: 'bg-red-50 text-red-600' },
+    { value: 3, label: 'High priority', icon: 'zap', tone: 'bg-blue-50 text-blue-600' },
+    { value: 2, label: 'Duplicates detected', icon: 'file', tone: 'bg-amber-50 text-amber-600' },
+  ];
+
+  const previewRows = rows.map(({ shipment, customerName, address }, i) => {
+    const status = ROW_VALIDATION[i] ?? 'valid';
     return {
-      customer: <span className="font-semibold text-slate-900">{customer.name}</span>,
-      address: `${customer.address.line1}, ${customer.address.city}, ${customer.address.state} ${customer.address.postalCode}`,
+      customer: <span className="font-semibold text-slate-900">{customerName}</span>,
+      address,
       window:
         status === 'missing-window' ? (
           <span className="text-slate-400">—</span>
@@ -109,6 +112,8 @@ export default function ShipmentImportPage() {
         }
       />
 
+      <DataSourceNotice live={live} />
+
       <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">
           {/* Dropzone */}
@@ -131,7 +136,7 @@ export default function ShipmentImportPage() {
 
           {/* Validation summary */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
-            {VALIDATION_SUMMARY.map((s) => (
+            {validationSummary.map((s) => (
               <div
                 key={s.label}
                 className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3.5 shadow-card"
@@ -179,7 +184,9 @@ export default function ShipmentImportPage() {
               rows={previewRows}
             />
             <footer className="flex items-center justify-between border-t border-slate-100 px-4 py-3">
-              <p className="text-sm text-slate-500">Showing 5 of 124 stops</p>
+              <p className="text-sm text-slate-500">
+                Showing {rows.length} of {totalStops} stops
+              </p>
               <div className="flex gap-1.5">
                 <Button size="sm" aria-label="Previous page">
                   <Icon name="chevronLeft" className="h-4 w-4" />

@@ -9,68 +9,80 @@ import { MetricCard } from '@/components/MetricCard';
 import { PageHeader } from '@/components/PageHeader';
 import { Panel } from '@/components/Panel';
 import { StatusBadge, type BadgeTone } from '@/components/StatusBadge';
-import { driverById, kpi } from '@/lib/demo-data';
+import { DataSourceNotice } from '@/components/DataSourceNotice';
+import { loadFleetData } from '@/lib/live-data';
 
 export const metadata: Metadata = { title: 'KPI Analytics — RoutePulse' };
 
-/** 30-day aggregates (the single-day snapshot lives on the dashboard). */
-const LEADERBOARD: {
-  driverId: string;
+/**
+ * 30-day presentational extras by leaderboard rank (the API exposes per-driver
+ * rolling on-time rate; routes/miles/score aggregates arrive in a later phase).
+ */
+const LEADERBOARD_EXTRAS: {
   routes: number;
-  onTimePct: number;
   milesSaved: number;
   score: number;
   status: string;
   scoreTone: BadgeTone;
   statusDot: string;
 }[] = [
-  { driverId: 'drv-sarah-chen', routes: 42, onTimePct: 96, milesSaved: 284, score: 94, status: 'Excellent', scoreTone: 'info', statusDot: 'bg-emerald-500' },
-  { driverId: 'drv-marcus-johnson', routes: 39, onTimePct: 94, milesSaved: 251, score: 91, status: 'Strong', scoreTone: 'info', statusDot: 'bg-emerald-500' },
-  { driverId: 'drv-david-kim', routes: 35, onTimePct: 91, milesSaved: 198, score: 88, status: 'On Track', scoreTone: 'neutral', statusDot: 'bg-blue-500' },
-  { driverId: 'drv-elena-rodriguez', routes: 37, onTimePct: 89, milesSaved: 176, score: 84, status: 'Watch', scoreTone: 'warning', statusDot: 'bg-amber-500' },
-  { driverId: 'drv-james-carter', routes: 31, onTimePct: 87, milesSaved: 142, score: 81, status: 'Needs Review', scoreTone: 'danger', statusDot: 'bg-red-500' },
+  { routes: 42, milesSaved: 284, score: 94, status: 'Excellent', scoreTone: 'info', statusDot: 'bg-emerald-500' },
+  { routes: 39, milesSaved: 251, score: 91, status: 'Strong', scoreTone: 'info', statusDot: 'bg-emerald-500' },
+  { routes: 35, milesSaved: 198, score: 88, status: 'On Track', scoreTone: 'neutral', statusDot: 'bg-blue-500' },
+  { routes: 37, milesSaved: 176, score: 84, status: 'Watch', scoreTone: 'warning', statusDot: 'bg-amber-500' },
+  { routes: 31, milesSaved: 142, score: 81, status: 'Needs Review', scoreTone: 'danger', statusDot: 'bg-red-500' },
 ];
 
-/** Dates follow the demo operating day (2026-06-08), not the Oct-2023 Stitch dates. */
-const ROUTE_PERFORMANCE = [
-  { code: 'ERP-104', date: 'Jun 8', driverId: 'drv-marcus-johnson', planned: 46.4, actual: 40.2, stops: 18, late: 0, efficiencyPct: 94 },
-  { code: 'ERP-112', date: 'Jun 8', driverId: 'drv-sarah-chen', planned: 68.5, actual: 56.1, stops: 24, late: 1, efficiencyPct: 88 },
-  { code: 'ERP-118', date: 'Jun 7', driverId: 'drv-david-kim', planned: 26.9, actual: 22.8, stops: 12, late: 0, efficiencyPct: 91 },
-  { code: 'ERP-121', date: 'Jun 7', driverId: 'drv-elena-rodriguez', planned: 58.4, actual: 51.7, stops: 22, late: 2, efficiencyPct: 84 },
-];
+/** Planned mileage + late-stop extras by route code (baseline not in the Route API yet). */
+const ROUTE_EXTRAS: Record<string, { date: string; planned: number; late: number }> = {
+  'ERP-104': { date: 'Jun 8', planned: 46.4, late: 0 },
+  'ERP-112': { date: 'Jun 8', planned: 68.5, late: 1 },
+  'ERP-118': { date: 'Jun 7', planned: 26.9, late: 0 },
+  'ERP-121': { date: 'Jun 7', planned: 58.4, late: 2 },
+};
 
 const LATE_COLOR = (n: number) => (n === 0 ? 'text-emerald-600' : n === 1 ? 'text-amber-600' : 'text-red-600');
 
-export default function AnalyticsPage() {
-  const leaderboardRows = LEADERBOARD.map((d, i) => ({
-    rank: <span className="font-bold text-slate-900">#{i + 1}</span>,
-    driver: <span className="font-semibold text-slate-900">{driverById(d.driverId).fullName}</span>,
-    score: <StatusBadge tone={d.scoreTone}>{d.score}</StatusBadge>,
-    routes: d.routes,
-    onTime: `${d.onTimePct}%`,
-    miles: `${d.milesSaved} mi`,
-    status: (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
-        <span className={`h-1.5 w-1.5 rounded-full ${d.statusDot}`} />
-        {d.status}
-      </span>
-    ),
-  }));
+export default async function AnalyticsPage() {
+  const { liveRoutes, drivers, kpis, live } = await loadFleetData();
+  const kpi = kpis.values;
 
-  const performanceRows = ROUTE_PERFORMANCE.map((r) => ({
-    code: <span className="font-bold text-slate-900">{r.code}</span>,
-    date: r.date,
-    driver: driverById(r.driverId).fullName,
-    miles: (
-      <span>
-        <s className="text-slate-400">{r.planned.toFixed(1)}</s>{' '}
-        <span className="font-semibold text-emerald-600">{r.actual.toFixed(1)}</span>
-      </span>
-    ),
-    stops: r.stops,
-    late: <span className={`font-semibold ${LATE_COLOR(r.late)}`}>{r.late}</span>,
-    efficiency: `${r.efficiencyPct}%`,
-  }));
+  const ranked = [...drivers].sort((a, b) => b.onTimeRatePct - a.onTimeRatePct);
+  const leaderboardRows = ranked.map((driver, i) => {
+    const extra = LEADERBOARD_EXTRAS[Math.min(i, LEADERBOARD_EXTRAS.length - 1)]!;
+    return {
+      rank: <span className="font-bold text-slate-900">#{i + 1}</span>,
+      driver: <span className="font-semibold text-slate-900">{driver.fullName}</span>,
+      score: <StatusBadge tone={extra.scoreTone}>{extra.score}</StatusBadge>,
+      routes: extra.routes,
+      onTime: `${Math.round(driver.onTimeRatePct)}%`,
+      miles: `${extra.milesSaved} mi`,
+      status: (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
+          <span className={`h-1.5 w-1.5 rounded-full ${extra.statusDot}`} />
+          {extra.status}
+        </span>
+      ),
+    };
+  });
+
+  const performanceRows = liveRoutes.map((r) => {
+    const extra = ROUTE_EXTRAS[r.code];
+    return {
+      code: <span className="font-bold text-slate-900">{r.code}</span>,
+      date: extra?.date ?? 'Jun 8',
+      driver: r.driver.fullName,
+      miles: (
+        <span>
+          {extra ? <s className="text-slate-400">{extra.planned.toFixed(1)}</s> : null}{' '}
+          <span className="font-semibold text-emerald-600">{r.miles.toFixed(1)}</span>
+        </span>
+      ),
+      stops: r.stopsTotal,
+      late: <span className={`font-semibold ${LATE_COLOR(extra?.late ?? 0)}`}>{extra?.late ?? 0}</span>,
+      efficiency: `${r.efficiencyPct}%`,
+    };
+  });
 
   return (
     <>
@@ -85,6 +97,8 @@ export default function AnalyticsPage() {
           </Button>
         }
       />
+
+      <DataSourceNotice live={live} />
 
       {/* KPI row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
