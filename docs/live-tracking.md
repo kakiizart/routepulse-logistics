@@ -101,12 +101,14 @@ The Live Fleet Tracking page (`apps/web/components/LiveTrackingBoard.tsx`):
 1. Server-renders with bundled demo cards (instant paint, works offline).
 2. On mount, fetches `GET /tracking/fleet` to seed real positions.
 3. Opens the WebSocket; the `fleet_snapshot` replaces the board and each
-   `driver_location_updated` event updates the matching route card and
-   prepends a line to the Live Event Stream.
+   `driver_location_updated` event updates the matching route card, moves the
+   truck's marker on the live Mapbox map, and prepends a line to the Live
+   Event Stream.
 4. Connection chip states: **Live** (socket open) → **Reconnecting…**
    (retrying every 3 s) → **Offline — demo data** (after 4 failed attempts,
-   retrying every 10 s). The static Erie map placeholder stays until the
-   Mapbox phase.
+   retrying every 10 s).
+5. The map area renders Mapbox GL when `NEXT_PUBLIC_MAPBOX_TOKEN` is set and
+   the static RoutePulse demo map otherwise — see `docs/maps.md`.
 
 ## Running the GPS simulator locally
 

@@ -32,6 +32,26 @@ pnpm --filter @routepulse/web dev
 `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`) points the web app
 at the API; see `.env.example`.
 
+### Live Mapbox map (`/tracking/live`)
+
+The Live Tracking map renders real Mapbox GL when a token is configured:
+
+```bash
+# apps/web/.env.local
+NEXT_PUBLIC_MAPBOX_TOKEN=pk.your-public-token   # https://account.mapbox.com/access-tokens/
+```
+
+Without a token the page shows the static RoutePulse demo map instead — every
+other live feature (cards, event stream, WebSocket) still works. To see trucks
+move, stream simulated GPS pings:
+
+```powershell
+# from services/api, with the API running
+.\.venv\Scripts\python scripts\simulate_gps.py --all
+```
+
+Details: `docs/maps.md` and `docs/live-tracking.md`.
+
 ## Scripts
 
 | Command       | What it does                |
@@ -57,6 +77,7 @@ apps/web/
 │   ├── page.tsx
 │   └── globals.css        # Tailwind entry
 ├── components/            # presentational building blocks (Panel, MetricCard, …)
+│   └── map/               # Mapbox GL live fleet map + static fallback
 ├── lib/
 │   ├── config.ts          # API base URL + timeouts from env
 │   ├── api-client.ts      # typed fetch helpers for the FastAPI backend

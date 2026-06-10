@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { LiveFeed } from '@/components/ActivityFeed';
 import { AlertCard } from '@/components/AlertCard';
 import { Icon } from '@/components/icons';
-import { MapPlaceholder, MapZoomControls, SegmentedControl } from '@/components/MapPlaceholder';
+import { SegmentedControl } from '@/components/MapPlaceholder';
+import { LiveFleetMap } from '@/components/map/LiveFleetMap';
+import { MapFallback } from '@/components/map/MapFallback';
 import { Panel } from '@/components/Panel';
 import { ProgressBar } from '@/components/ProgressBar';
 import { StatusBadge, type BadgeTone } from '@/components/StatusBadge';
@@ -15,6 +17,7 @@ import {
   type TrackingRiskLevel,
   type TrackingSocketMessage,
 } from '@/lib/api-client';
+import { MAPBOX_TOKEN } from '@/lib/config';
 
 // ---------------------------------------------------------------------------
 // View model
@@ -258,9 +261,14 @@ export function LiveTrackingBoard({ initialRoutes, initialEvents }: LiveTracking
           headerRight={<SegmentedControl options={['All Routes', 'Live Traffic']} active="All Routes" />}
           bodyClassName="p-3"
         >
-          <MapPlaceholder className="h-[430px]">
-            <MapZoomControls />
-          </MapPlaceholder>
+          {MAPBOX_TOKEN ? (
+            <LiveFleetMap fleet={liveRows} className="h-[430px]" />
+          ) : (
+            <MapFallback
+              notice="Mapbox token missing — showing RoutePulse demo map."
+              className="h-[430px]"
+            />
+          )}
         </Panel>
 
         <section aria-label="Alert center" className="space-y-4">
