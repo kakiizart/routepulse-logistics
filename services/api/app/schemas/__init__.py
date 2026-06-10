@@ -26,7 +26,16 @@ from app.schemas.enums import (
     VehicleStatus,
     VehicleType,
 )
-from app.schemas.optimization import OptimizationJob, OptimizationJobResult
+from app.schemas.optimization import (
+    OptimizationJob,
+    OptimizationJobResult,
+    OptimizationRunRequest,
+    OptimizationRunResult,
+    OptimizedRoute,
+    OptimizedStop,
+    SaveOptimizationResult,
+    SolverStatus,
+)
 from app.schemas.route import Route, RouteStop
 from app.schemas.shipment import Shipment
 from app.schemas.tracking import DriverLocation
@@ -49,6 +58,12 @@ __all__ = [
     "OptimizationJob",
     "OptimizationJobResult",
     "OptimizationJobStatus",
+    "OptimizationRunRequest",
+    "OptimizationRunResult",
+    "OptimizedRoute",
+    "OptimizedStop",
+    "SaveOptimizationResult",
+    "SolverStatus",
     "Route",
     "RouteStatus",
     "RouteStop",

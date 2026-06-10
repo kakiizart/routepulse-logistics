@@ -101,6 +101,82 @@ export interface ShipmentImportResult {
   persistence: ImportPersistence | null;
 }
 
+// ---- Route optimization (mirrors services/api/app/schemas/optimization.py) ----
+
+export interface OptimizationRunRequest {
+  objective?: 'minimize_distance' | 'minimize_duration' | 'balance_workload';
+  respectTimeWindows?: boolean;
+  balanceWorkload?: boolean;
+  avoidOverloadedVehicles?: boolean;
+  prioritizeHighPriority?: boolean;
+  fuelCostPerMile?: number;
+  maxRouteDurationHours?: number;
+  shipmentIds?: string[];
+  vehicleIds?: string[];
+}
+
+export interface OptimizedStop {
+  stopOrder: number;
+  shipmentId: string;
+  customerName: string;
+  address: string;
+  eta: string;
+  deliveryWindow: string;
+  priority: string;
+  riskLevel: 'on_time' | 'tight' | 'at_risk';
+  distanceFromPreviousMi: number;
+}
+
+export interface OptimizedRoute {
+  routeCode: string;
+  driverId: string;
+  driverName: string;
+  vehicleId: string;
+  truckNumber: string;
+  stops: number;
+  totalMiles: number;
+  efficiencyScore: number;
+  durationMinutes: number;
+  startTime: string;
+  endTime: string;
+  stopSequence: OptimizedStop[];
+}
+
+export interface OptimizationSolverStatus {
+  distanceMatrix: string;
+  timeWindowConstraints: string;
+  capacityConstraints: string;
+  optimizationStatus: string;
+  demoCalibration: string;
+}
+
+export interface OptimizationRunResult {
+  jobId: string;
+  status: 'completed' | 'failed';
+  solver: string;
+  planningDate: string;
+  baselineMiles: number;
+  optimizedMiles: number;
+  milesSaved: number;
+  fuelSaved: number;
+  timeSavedMinutes: number;
+  lateRiskReducedPercent: number;
+  unassignedShipmentIds: string[];
+  routes: OptimizedRoute[];
+  solverStatus: OptimizationSolverStatus;
+  errorMessage: string | null;
+}
+
+export interface SaveOptimizationResult {
+  jobId: string;
+  saved: boolean;
+  persistedToDatabase: boolean;
+  routesCreated: number;
+  shipmentsAssigned: number;
+  routeCodes: string[];
+  message: string;
+}
+
 // ---------------------------------------------------------------------------
 // Fetch helper
 // ---------------------------------------------------------------------------
@@ -133,6 +209,33 @@ async function fetchJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** POST helper for mutating endpoints (solver runs can take a few seconds). */
+async function postJson<T>(path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: 'no-store',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+  } catch (cause) {
+    throw new ApiError(`API unreachable at ${API_BASE_URL}${path}: ${String(cause)}`);
+  }
+  if (!response.ok) {
+    let detail = `POST ${path} failed with ${response.status}`;
+    try {
+      const payload = (await response.json()) as { detail?: string };
+      if (payload.detail) detail = payload.detail;
+    } catch {
+      // keep the generic message
+    }
+    throw new ApiError(detail, response.status);
+  }
+  return (await response.json()) as T;
+}
+
 // ---------------------------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------------------------
@@ -149,6 +252,14 @@ export const getShipmentCustomer = (shipmentId: string) =>
   fetchJson<Customer>(`/api/v1/shipments/${shipmentId}/customer`);
 export const getKpis = () => fetchJson<KpiSnapshot>('/api/v1/analytics/kpis');
 export const getOverview = () => fetchJson<AnalyticsOverview>('/api/v1/analytics/overview');
+
+/** Run the OR-Tools solver over the plannable shipments and active fleet. */
+export const createOptimizationJob = (body: OptimizationRunRequest = {}) =>
+  postJson<OptimizationRunResult>('/api/v1/optimization/jobs', body);
+
+/** Persist a completed run as routes + route stops (idempotent). */
+export const saveOptimizationJob = (jobId: string) =>
+  postJson<SaveOptimizationResult>(`/api/v1/optimization/jobs/${jobId}/save`);
 
 /** Upload a CSV manifest for validation. Runs in the browser; uploads get a longer timeout. */
 export async function uploadShipmentManifest(
