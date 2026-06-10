@@ -38,7 +38,12 @@ from app.schemas.optimization import (
 )
 from app.schemas.route import Route, RouteStop
 from app.schemas.shipment import Shipment
-from app.schemas.tracking import DriverLocation
+from app.schemas.tracking import (
+    DriverLocation,
+    DriverLocationEvent,
+    FleetDriverStatus,
+    LocationUpdateRequest,
+)
 from app.schemas.vehicle import Vehicle
 
 __all__ = [
@@ -50,10 +55,13 @@ __all__ = [
     "DeliveryRiskLevel",
     "Driver",
     "DriverLocation",
+    "DriverLocationEvent",
     "DriverStatus",
+    "FleetDriverStatus",
     "FleetSummary",
     "KpiSnapshot",
     "LatLng",
+    "LocationUpdateRequest",
     "LoginRequest",
     "OptimizationJob",
     "OptimizationJobResult",

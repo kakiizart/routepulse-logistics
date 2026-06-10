@@ -1,5 +1,7 @@
 """FastAPI application entrypoint."""
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -12,6 +14,7 @@ from app.core.logging import configure_logging
 from app.db.postgres import postgres
 from app.db.redis import redis_client
 from app.routers import api_router, health
+from app.websocket import run_tracking_listener
 
 
 @asynccontextmanager
@@ -20,9 +23,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     if settings.database_enabled:
         await postgres.connect()
-    if settings.redis_enabled:
-        await redis_client.connect()
+    listener: asyncio.Task[None] | None = None
+    if settings.redis_enabled and await redis_client.connect():
+        # Bridge Redis pub/sub tracking events to this process's WebSockets.
+        listener = asyncio.create_task(run_tracking_listener())
     yield
+    if listener is not None:
+        listener.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await listener
     await redis_client.disconnect()
     await postgres.disconnect()
 

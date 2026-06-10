@@ -104,8 +104,11 @@ def test_filter_shipments_from_db() -> None:
 def test_routes_with_stops_from_db() -> None:
     routes = run_with_db(routes_repo.list_routes)
 
-    assert [r.code for r in routes] == ["ERP-104", "ERP-112", "ERP-118", "ERP-121", "ERP-127"]
-    erp104 = routes[0]
+    # Saving an optimization run adds routes, so assert the seeded set is
+    # present rather than that it is the entire table.
+    codes = [r.code for r in routes]
+    assert {"ERP-104", "ERP-112", "ERP-118", "ERP-121", "ERP-127"} <= set(codes)
+    erp104 = next(r for r in routes if r.code == "ERP-104")
     assert erp104.total_distance_mi == 40.2
     assert len(erp104.stops) == 18
     assert [s.sequence for s in erp104.stops] == list(range(1, 19))

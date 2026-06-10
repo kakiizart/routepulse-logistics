@@ -115,17 +115,21 @@ reports `queued | running | succeeded | failed` (lifecycle, matching the
 | GET    | `/api/v1/analytics/kpis`      | Headline KPI snapshot (matches `KpiSnapshot` in shared)    |
 | GET    | `/api/v1/analytics/overview`  | Fleet/shipments/routes summaries + KPI snapshot in one call |
 
-### Tracking (REST; WebSocket stream is a later phase)
+### Tracking (REST + WebSocket — see `docs/live-tracking.md`)
 
-| Method | Path                                  | Purpose                              |
-| ------ | ------------------------------------- | ------------------------------------ |
-| GET    | `/api/v1/tracking/fleet`              | Latest GPS ping per active driver    |
-| GET    | `/api/v1/tracking/drivers/{driverId}` | Latest ping for one driver (404 if none) |
+| Method | Path                                     | Purpose                              |
+| ------ | ---------------------------------------- | ------------------------------------ |
+| POST   | `/api/v1/drivers/{driverId}/location`    | Ingest a GPS ping: `{routeId?, lat, lng, speed?, heading?, recordedAt?}`. Caches latest in Redis, persists to `driver_locations`, fans out to dispatchers. 404 unknown driver, 400 unknown route |
+| GET    | `/api/v1/tracking/fleet`                 | Latest position + route progress per driver: `driverId`, `driverName`, `truckNumber`, `routeCode`, `lat`, `lng`, `speed`, `heading`, `status`, `lastUpdated`, `completedStops`, `totalStops`, `riskLevel` |
+| GET    | `/api/v1/tracking/drivers/{driverId}`    | Latest ping for one driver (404 if none) |
+| WS     | `/api/v1/ws/dispatch/live-tracking`      | Dispatcher stream: `fleet_snapshot` on connect, then `driver_location_updated` events; `heartbeat` after 30 s idle, answers `ping` with `pong` |
+
+Dev tool: `services/api/scripts/simulate_gps.py` streams simulated Erie pings
+into the ingest endpoint (`--all` for all five seeded drivers).
 
 ## Planned endpoints (later phases)
 
 | Method | Path                                | Purpose                              |
 | ------ | ----------------------------------- | ------------------------------------ |
 | POST   | `/api/v1/routes/{id}/stops/{stopId}/pod` | Proof of delivery upload        |
-| WS     | `/ws/fleet`                         | Dispatcher live fleet stream         |
-| WS     | `/ws/driver/{id}/location`          | Driver location upstream             |
+| WS     | `/ws/driver/{id}/location`          | Driver location upstream (mobile)    |

@@ -177,6 +177,53 @@ export interface SaveOptimizationResult {
   message: string;
 }
 
+// ---- Live tracking (mirrors services/api/app/schemas/tracking.py) ----
+
+export type TrackingRiskLevel = 'on_time' | 'at_risk' | 'delayed';
+
+export interface FleetDriverStatus {
+  driverId: string;
+  driverName: string;
+  truckNumber: string | null;
+  routeId: string | null;
+  routeCode: string | null;
+  lat: number;
+  lng: number;
+  speed: number;
+  heading: number;
+  status: string;
+  lastUpdated: string;
+  completedStops: number;
+  totalStops: number;
+  riskLevel: TrackingRiskLevel;
+}
+
+export interface DriverLocationEvent {
+  event: 'driver_location_updated';
+  driverId: string;
+  driverName: string;
+  routeId: string | null;
+  routeCode: string | null;
+  truckNumber: string | null;
+  lat: number;
+  lng: number;
+  speed: number;
+  heading: number;
+  riskLevel: TrackingRiskLevel;
+  recordedAt: string;
+}
+
+export type TrackingSocketMessage =
+  | { event: 'fleet_snapshot'; fleet: FleetDriverStatus[] }
+  | DriverLocationEvent
+  | { event: 'heartbeat'; at: string }
+  | { event: 'pong' };
+
+/** Browser WebSocket URL for the dispatcher live-tracking stream. */
+export function dispatchTrackingWsUrl(): string {
+  return `${API_BASE_URL.replace(/^http/, 'ws')}/api/v1/ws/dispatch/live-tracking`;
+}
+
 // ---------------------------------------------------------------------------
 // Fetch helper
 // ---------------------------------------------------------------------------
@@ -252,6 +299,9 @@ export const getShipmentCustomer = (shipmentId: string) =>
   fetchJson<Customer>(`/api/v1/shipments/${shipmentId}/customer`);
 export const getKpis = () => fetchJson<KpiSnapshot>('/api/v1/analytics/kpis');
 export const getOverview = () => fetchJson<AnalyticsOverview>('/api/v1/analytics/overview');
+
+/** Latest known fleet positions + route progress (live tracking). */
+export const getFleetTracking = () => fetchJson<FleetDriverStatus[]>('/api/v1/tracking/fleet');
 
 /** Run the OR-Tools solver over the plannable shipments and active fleet. */
 export const createOptimizationJob = (body: OptimizationRunRequest = {}) =>

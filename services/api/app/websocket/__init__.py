@@ -1,1 +1,17 @@
-"""WebSocket layer (/ws/fleet, /ws/driver/{id}/location). Lands in a later task."""
+"""WebSocket layer: dispatcher fanout manager + Redis pub/sub bridge."""
+
+from app.websocket.manager import (
+    TRACKING_CHANNEL,
+    ConnectionManager,
+    manager,
+    publish_tracking_event,
+    run_tracking_listener,
+)
+
+__all__ = [
+    "TRACKING_CHANNEL",
+    "ConnectionManager",
+    "manager",
+    "publish_tracking_event",
+    "run_tracking_listener",
+]

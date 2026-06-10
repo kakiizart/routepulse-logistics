@@ -11,6 +11,7 @@ from app.routers import (
     shipments,
     tracking,
     vehicles,
+    ws,
 )
 
 api_router = APIRouter()
@@ -22,3 +23,4 @@ api_router.include_router(routes.router)
 api_router.include_router(optimization.router)
 api_router.include_router(analytics.router)
 api_router.include_router(tracking.router)
+api_router.include_router(ws.router)
