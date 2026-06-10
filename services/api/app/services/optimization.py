@@ -18,6 +18,7 @@ route shapes stay genuine; only the totals are pinned.
 import logging
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from app.db.fixtures import (
@@ -98,14 +99,26 @@ _DEMO_DRIVER_NAMES = frozenset(
 # same-day test import) keep calibration on; a real imported manifest does not.
 _DEMO_MIN_SEEDED_SHIPMENTS = 10
 _DEMO_MIN_SEEDED_SHARE = 0.75
-_DEMO_TARGETS = {
-    "baseline_miles": 238.4,
-    "optimized_miles": 195.6,
-    "miles_saved": 42.8,
-    "fuel_saved": 68.40,
-    "time_saved_minutes": 94,
-    "late_risk_reduced_percent": 22,
-}
+@dataclass(frozen=True)
+class RunMetrics:
+    """Headline numbers of one optimization run (calibrated or raw)."""
+
+    baseline_miles: float
+    optimized_miles: float
+    miles_saved: float
+    fuel_saved: float
+    time_saved_minutes: int
+    late_risk_reduced_percent: int
+
+
+_DEMO_TARGETS = RunMetrics(
+    baseline_miles=238.4,
+    optimized_miles=195.6,
+    miles_saved=42.8,
+    fuel_saved=68.40,
+    time_saved_minutes=94,
+    late_risk_reduced_percent=22,
+)
 _DEMO_EFFICIENCY = {"ERP-104": 94, "ERP-112": 88, "ERP-118": 91, "ERP-121": 84, "ERP-127": 90}
 
 # Fixture-mode job store so GET /jobs/{id} and save work without a database.
@@ -312,7 +325,7 @@ def _solve(
 
     calibrated = is_seeded_demo_run(shipments, vehicles, drivers_by_vehicle)
     raw_optimized = solution.total_miles
-    scale = _DEMO_TARGETS["optimized_miles"] / raw_optimized if calibrated else 1.0
+    scale = _DEMO_TARGETS.optimized_miles / raw_optimized if calibrated else 1.0
 
     shipments_by_id = {s.id: s for s in shipments}
     routes: list[OptimizedRoute] = []
@@ -353,21 +366,21 @@ def _solve(
     routes.sort(key=lambda r: r.route_code)
 
     if calibrated:
-        metrics = dict(_DEMO_TARGETS)
+        metrics = _DEMO_TARGETS
     else:
         baseline = round(max(naive_miles, raw_optimized), 1)
         optimized = round(raw_optimized, 1)
         saved = round(baseline - optimized, 1)
-        metrics = {
-            "baseline_miles": baseline,
-            "optimized_miles": optimized,
-            "miles_saved": saved,
-            "fuel_saved": round(saved * request.fuel_cost_per_mile, 2),
-            "time_saved_minutes": int(round(travel_minutes(saved))),
-            "late_risk_reduced_percent": (
+        metrics = RunMetrics(
+            baseline_miles=baseline,
+            optimized_miles=optimized,
+            miles_saved=saved,
+            fuel_saved=round(saved * request.fuel_cost_per_mile, 2),
+            time_saved_minutes=round(travel_minutes(saved)),
+            late_risk_reduced_percent=(
                 min(35, max(0, round(saved / baseline * 100))) if baseline else 0
             ),
-        }
+        )
 
     return OptimizationRunResult(
         job_id=job_id,
@@ -382,7 +395,12 @@ def _solve(
             optimization_status="completed",
             demo_calibration="applied" if calibrated else "off",
         ),
-        **metrics,
+        baseline_miles=metrics.baseline_miles,
+        optimized_miles=metrics.optimized_miles,
+        miles_saved=metrics.miles_saved,
+        fuel_saved=metrics.fuel_saved,
+        time_saved_minutes=metrics.time_saved_minutes,
+        late_risk_reduced_percent=metrics.late_risk_reduced_percent,
     )
 
 

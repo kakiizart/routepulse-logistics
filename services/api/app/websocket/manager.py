@@ -82,7 +82,9 @@ async def run_tracking_listener() -> None:
     except asyncio.CancelledError:
         with contextlib.suppress(Exception):
             await pubsub.unsubscribe(TRACKING_CHANNEL)
-            await pubsub.aclose()
+            # redis-py ships PubSub.aclose without annotations; the call is
+            # await-able and returns None at runtime.
+            await pubsub.aclose()  # type: ignore[no-untyped-call]
         raise
     except Exception:  # noqa: BLE001 — listener death should not kill the app
         logger.exception("Tracking pub/sub listener stopped unexpectedly.")

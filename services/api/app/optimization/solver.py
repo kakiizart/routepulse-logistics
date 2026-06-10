@@ -137,8 +137,10 @@ def solve_vrp(
     routing = pywrapcp.RoutingModel(manager)
 
     def distance_units(from_index: int, to_index: int) -> int:
-        f = manager.IndexToNode(from_index)
-        t = manager.IndexToNode(to_index)
+        # IndexToNode is untyped (SWIG); pin the node ids so mypy keeps the
+        # matrix lookup as float instead of Any.
+        f: int = manager.IndexToNode(from_index)
+        t: int = manager.IndexToNode(to_index)
         return round(matrix[f][t] * _MILES_SCALE)
 
     transit_callback = routing.RegisterTransitCallback(distance_units)
@@ -183,10 +185,11 @@ def _add_capacity(
     attr: str,
 ) -> None:
     def demand(from_index: int) -> int:
-        node = manager.IndexToNode(from_index)
+        node: int = manager.IndexToNode(from_index)
         if node == 0:
             return 0
-        return round(getattr(stops[node - 1], attr))
+        value: float = getattr(stops[node - 1], attr)
+        return round(value)
 
     callback = routing.RegisterUnaryTransitCallback(demand)
     if attr == "parcels":
