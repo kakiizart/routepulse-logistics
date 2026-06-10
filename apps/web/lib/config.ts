@@ -10,3 +10,9 @@ export const API_BASE_URL = (
 
 /** Per-request timeout. Fail fast so pages fall back to demo data quickly. */
 export const API_TIMEOUT_MS = 3_000;
+
+/**
+ * Mapbox public access token (pk.…). Empty string means "no token": map
+ * components render the static RoutePulse demo map instead of Mapbox GL.
+ */
+export const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
