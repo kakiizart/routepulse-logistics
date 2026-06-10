@@ -20,7 +20,8 @@ export const DEFAULT_VEHICLE_CAPACITY_PARCELS = 80;
 export const DEFAULT_SHIFT_LENGTH_HOURS = 8;
 
 /**
- * Fuel cost assumption used when computing "fuel cost saved" KPI.
- * USD per mile, derived from ~$4/gal diesel and ~8 mpg for a class-4 box truck.
+ * Blended operating cost per mile used when computing the "fuel cost saved" KPI.
+ * USD per mile: ~$0.50 fuel (≈$4/gal diesel at ~8 mpg for a class-4 box truck)
+ * plus ~$1.10 maintenance, tires, and depreciation.
  */
-export const FUEL_COST_USD_PER_MILE = 0.5;
+export const FUEL_COST_USD_PER_MILE = 1.6;

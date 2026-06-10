@@ -7,7 +7,7 @@ import { SEED_OPERATING_DATE } from './ids';
  *  - 124 deliveries today
  *  - 91–94% on-time rate (point value: 92.6%)
  *  - 42.8 miles saved vs. naive routing
- *  - $68.40 fuel cost saved (42.8 mi × $1.60/mi blended; see FUEL_COST_USD_PER_MILE)
+ *  - $68.40 fuel cost saved (≈ 42.8 mi × FUEL_COST_USD_PER_MILE of $1.60/mi, as reported by the optimizer)
  *  - 22% late-risk reduction vs. yesterday
  */
 export const SAMPLE_KPI_SNAPSHOT: KpiSnapshot = {
