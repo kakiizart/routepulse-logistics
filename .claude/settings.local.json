@@ -12,7 +12,10 @@
       "PowerShell(Remove-Item *)",
       "PowerShell(git diff *)",
       "PowerShell(git checkout *)",
-      "PowerShell(npx expo export --platform android --output-dir .expo-export-test 2>&1 | Select-Object -Last 10)"
+      "PowerShell(npx expo export --platform android --output-dir .expo-export-test 2>&1 | Select-Object -Last 10)",
+      "PowerShell(npx expo-doctor 2>&1 | Select-Object -Last 20)",
+      "PowerShell(npx expo export --platform ios --output-dir .expo-export-test 2>&1 | Select-Object -First 12)",
+      "PowerShell(pnpm install *)"
     ]
   }
 }
