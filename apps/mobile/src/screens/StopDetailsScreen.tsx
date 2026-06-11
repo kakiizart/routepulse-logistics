@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { ActionButton } from '../components/ActionButton';
 import { Card } from '../components/Card';
 import { DeliveryDetailsCard } from '../components/DeliveryDetailsCard';
@@ -7,20 +8,50 @@ import { DriverHeader } from '../components/DriverHeader';
 import { Icon } from '../components/Icon';
 import { MapPreview } from '../components/MapPreview';
 import { MobileAppShell } from '../components/MobileAppShell';
-import { DAY, NEXT_STOP, ROUTE, VEHICLE, displayPhone, shortAddress } from '../data';
+import { useDriverData } from '../lib/driver-data';
 import { useNavigation } from '../navigation';
 import { colors, radius } from '../theme';
 
 export function StopDetailsScreen() {
   const { navigate } = useNavigation();
-  const customer = NEXT_STOP.customer;
+  const { vm, arrive, fail, delay } = useDriverData();
+  const [busy, setBusy] = useState(false);
+  const stop = vm.nextStop;
+
+  if (!stop) {
+    return (
+      <MobileAppShell
+        header={<DriverHeader title="Stop Details" onBack={() => navigate('home')} />}
+        activeTab="route"
+      >
+        <Card>
+          <Text style={styles.allDoneText}>All stops completed — great work today.</Text>
+        </Card>
+      </MobileAppShell>
+    );
+  }
+
+  const runAction = async (
+    action: () => Promise<boolean>,
+    failureMessage: string,
+    onSuccess?: () => void,
+  ) => {
+    setBusy(true);
+    const ok = await action();
+    setBusy(false);
+    if (ok) {
+      onSuccess?.();
+    } else {
+      Alert.alert('Action failed', failureMessage);
+    }
+  };
 
   return (
     <MobileAppShell
       header={
         <DriverHeader
           title="Stop Details"
-          subtitle={`Stop ${NEXT_STOP.seq} of ${DAY.stopsTotal}`}
+          subtitle={`Stop ${stop.seq} of ${vm.day.stopsTotal}`}
           badge={{ tone: 'info', label: 'Next Stop', dot: true }}
           onBack={() => navigate('home')}
         />
@@ -29,16 +60,16 @@ export function StopDetailsScreen() {
     >
       {/* Customer */}
       <Card style={styles.customerCard}>
-        <Text style={styles.customerName}>{customer.name}</Text>
+        <Text style={styles.customerName}>{stop.name}</Text>
         <View style={styles.addressRow}>
           <Icon name="mapPin" size={15} color={colors.textMuted} />
-          <Text style={styles.address}>{shortAddress(customer)}</Text>
+          <Text style={styles.address}>{stop.address}</Text>
         </View>
 
         <View style={styles.contactPanel}>
           <Text style={styles.contactLabel}>Contact</Text>
-          <Text style={styles.contactName}>{customer.contactName}</Text>
-          <Text style={styles.contactPhone}>{displayPhone(customer.contactPhone)}</Text>
+          <Text style={styles.contactName}>{stop.contactName ?? 'Receiving desk'}</Text>
+          <Text style={styles.contactPhone}>{stop.contactPhone}</Text>
         </View>
 
         <View style={styles.contactButtons}>
@@ -50,13 +81,20 @@ export function StopDetailsScreen() {
       <DeliveryDetailsCard
         title="Delivery Details"
         rows={[
-          { label: 'Delivery Window', value: NEXT_STOP.window },
-          { label: 'ETA', value: NEXT_STOP.eta },
-          { label: 'Package Count', value: String(NEXT_STOP.packageCount) },
-          { label: 'Total Weight', value: `${NEXT_STOP.totalWeightLb} lb` },
-          { label: 'Priority', value: '', badge: { tone: 'danger', label: 'High' } },
-          { label: 'Route ID', value: ROUTE.code },
-          { label: 'Truck', value: VEHICLE.label },
+          { label: 'Delivery Window', value: stop.window },
+          { label: 'ETA', value: stop.eta },
+          { label: 'Package Count', value: String(stop.packageCount) },
+          { label: 'Total Weight', value: `${stop.totalWeightLb} lb` },
+          {
+            label: 'Priority',
+            value: '',
+            badge: {
+              tone: stop.priorityTone,
+              label: stop.priorityLabel.replace(' Priority', ''),
+            },
+          },
+          { label: 'Route ID', value: vm.day.routeCode },
+          { label: 'Truck', value: vm.vehicleLabel },
         ]}
       />
 
@@ -66,8 +104,10 @@ export function StopDetailsScreen() {
           <Icon name="alertTriangle" size={17} color={colors.red} strokeWidth={2} />
           <Text style={styles.instructionsTitle}>Special Instructions</Text>
         </View>
-        <Text style={styles.instructionsBody}>{NEXT_STOP.specialInstructions}</Text>
-        <Text style={styles.instructionsNote}>Access note: {NEXT_STOP.accessNote}</Text>
+        <Text style={styles.instructionsBody}>{stop.specialInstructions}</Text>
+        {stop.accessNote ? (
+          <Text style={styles.instructionsNote}>Access note: {stop.accessNote}</Text>
+        ) : null}
       </View>
 
       <MapPreview onOpenNavigation={() => navigate('routeMap')} />
@@ -75,18 +115,51 @@ export function StopDetailsScreen() {
       {/* Status actions — Arrived is the active state at this point in the flow. */}
       <View style={styles.actionGrid}>
         <View style={styles.actionRow}>
-          <ActionButton label="Arrived" icon="mapPin" variant="primary" />
+          <ActionButton
+            label="Arrived"
+            icon="mapPin"
+            variant="primary"
+            disabled={busy}
+            onPress={() =>
+              runAction(() => arrive(stop.shipmentId), 'Could not mark the stop as arrived.')
+            }
+          />
           <ActionButton
             label="Delivered"
             icon="checkCircle"
             variant="ghost"
+            disabled={busy}
             onPress={() => navigate('proofOfDelivery')}
             accessibilityHint="Opens proof of delivery"
           />
         </View>
         <View style={styles.actionRow}>
-          <ActionButton label="Failed Attempt" icon="xCircle" variant="ghost" />
-          <ActionButton label="Report Delay" icon="clock" variant="ghost" />
+          <ActionButton
+            label="Failed Attempt"
+            icon="xCircle"
+            variant="ghost"
+            disabled={busy}
+            onPress={() =>
+              runAction(
+                () => fail(stop.shipmentId),
+                'Could not record the failed attempt.',
+                () => navigate('home'),
+              )
+            }
+          />
+          <ActionButton
+            label="Report Delay"
+            icon="clock"
+            variant="ghost"
+            disabled={busy}
+            onPress={() =>
+              runAction(
+                () => delay(stop.shipmentId, 'Driver reported a delay at the stop.', 10),
+                'Could not report the delay.',
+                () => Alert.alert('Delay reported', 'Dispatch has been notified.'),
+              )
+            }
+          />
         </View>
       </View>
 
@@ -96,6 +169,7 @@ export function StopDetailsScreen() {
 }
 
 const styles = StyleSheet.create({
+  allDoneText: { fontSize: 15, fontWeight: '600', color: colors.textBody },
   customerCard: { gap: 10 },
   customerName: { fontSize: 19, fontWeight: '800', color: colors.text },
   addressRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -4 },

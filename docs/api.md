@@ -69,8 +69,29 @@ the API serves fixture data either way.
 | ------ | ----------------------------- | -------------------------------------------------------- |
 | GET    | `/api/v1/routes`              | List routes. Filters: `?status=in_progress&route_date=2026-06-08` |
 | GET    | `/api/v1/routes/today`        | Today's routes (fixtures pin "today" to 2026-06-08)      |
+| GET    | `/api/v1/routes/driver/{driverId}/today` | The driver app's day in one call: route, progress, and stops enriched with shipment + customer data (`customerName`, `address`, `contactName`, `contactPhone`, `windowStartIso/EndIso`, `priority`, `parcels`, `weightLb`, `specialInstructions`, per-stop `status`). 404 if the driver has no route today |
 | GET    | `/api/v1/routes/{id}`         | Route detail incl. ordered stops                         |
 | GET    | `/api/v1/routes/{id}/stops`   | Stops only                                               |
+
+### Stops — driver actions (mobile app, see `docs/driver-workflow.md`)
+
+`{stopId}` is the stop's **shipment id** (stops are keyed by shipment within a
+route; the wire-format `RouteStop` exposes `shipmentId`, not a row uuid). All
+five return the updated stop: `{shipmentId, routeId, sequence, status,
+arrivedAtIso, completedAtIso, atRisk, riskReason}`.
+
+| Method | Path                                        | Purpose                                                 |
+| ------ | ------------------------------------------- | ------------------------------------------------------- |
+| PATCH  | `/api/v1/stops/{stopId}/arrived`            | Driver arrived at the stop (`delivery_status='arrived'`, sets `arrived_at`) |
+| PATCH  | `/api/v1/stops/{stopId}/delivered`          | Mark delivered (sets `completed_at`; shipment → `delivered`) |
+| PATCH  | `/api/v1/stops/{stopId}/failed`             | Failed delivery attempt (shipment → `failed`)           |
+| PATCH  | `/api/v1/stops/{stopId}/delay`              | Report a delay: `{reason?, delayMinutes?}` → flags the stop `at_risk` |
+| POST   | `/api/v1/stops/{stopId}/proof-of-delivery`  | `{photoUrl?, signatureName?, checklist?, notes?}` → stores `proof_of_delivery_assets` rows and marks the stop delivered. MVP: photo/signature are placeholder values |
+
+With Postgres up, actions persist to `route_stops` / `shipments` /
+`proof_of_delivery_assets`. In fixture mode they live in an in-process overlay
+(the bundled fixtures are never mutated), so the demo stays interactive
+without Docker but resets on API restart.
 
 ### Optimization (Google OR-Tools — see `docs/optimization.md`)
 
@@ -131,5 +152,4 @@ into the ingest endpoint (`--all` for all five seeded drivers).
 
 | Method | Path                                | Purpose                              |
 | ------ | ----------------------------------- | ------------------------------------ |
-| POST   | `/api/v1/routes/{id}/stops/{stopId}/pod` | Proof of delivery upload        |
-| WS     | `/ws/driver/{id}/location`          | Driver location upstream (mobile)    |
+| WS     | `/ws/driver/{id}/location`          | Driver location upstream (mobile currently POSTs `/drivers/{id}/location` per ping) |

@@ -8,10 +8,12 @@ export function DeliveryNotesCard({
   initialValue = '',
   placeholder = 'Add delivery note…',
   showSave = false,
+  onChangeText,
 }: {
   initialValue?: string;
   placeholder?: string;
   showSave?: boolean;
+  onChangeText?: (text: string) => void;
 }) {
   return (
     <Card style={styles.card}>
@@ -24,6 +26,7 @@ export function DeliveryNotesCard({
           placeholderTextColor={colors.textFaint}
           multiline
           style={styles.input}
+          onChangeText={onChangeText}
         />
       </View>
       {showSave ? <ActionButton label="Save Note" variant="subtle" compact /> : null}

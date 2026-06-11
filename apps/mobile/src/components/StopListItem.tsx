@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { DriverStop } from '../data';
+import type { StopVm } from '../data';
 import { colors, radius, TOUCH_TARGET } from '../theme';
 import { Icon } from './Icon';
 
@@ -14,7 +14,7 @@ const STATE_META = {
  * One row of the stop sequence. Consistent number-in-circle treatment for all
  * rows (the Stitch mock mixed "6." / bare "8" styles).
  */
-export function StopListItem({ stop, onPress }: { stop: DriverStop; onPress?: () => void }) {
+export function StopListItem({ stop, onPress }: { stop: StopVm; onPress?: () => void }) {
   const meta = STATE_META[stop.state];
   const isNext = stop.state === 'next';
   const isDone = stop.state === 'done';
@@ -23,7 +23,7 @@ export function StopListItem({ stop, onPress }: { stop: DriverStop; onPress?: ()
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`Stop ${stop.seq}: ${stop.customer.name}, ${
+      accessibilityLabel={`Stop ${stop.seq}: ${stop.name}, ${
         isNext ? `next stop, ETA ${stop.eta}` : meta.trailing
       }`}
       onPress={onPress}
@@ -59,7 +59,7 @@ export function StopListItem({ stop, onPress }: { stop: DriverStop; onPress?: ()
         ]}
         numberOfLines={1}
       >
-        {stop.customer.name}
+        {stop.name}
       </Text>
 
       <Text

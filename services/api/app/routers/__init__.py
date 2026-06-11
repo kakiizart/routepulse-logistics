@@ -9,6 +9,7 @@ from app.routers import (
     optimization,
     routes,
     shipments,
+    stops,
     tracking,
     vehicles,
     ws,
@@ -20,6 +21,7 @@ api_router.include_router(drivers.router)
 api_router.include_router(vehicles.router)
 api_router.include_router(shipments.router)
 api_router.include_router(routes.router)
+api_router.include_router(stops.router)
 api_router.include_router(optimization.router)
 api_router.include_router(analytics.router)
 api_router.include_router(tracking.router)

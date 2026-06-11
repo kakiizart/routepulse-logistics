@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { DriverDataProvider } from './src/lib/driver-data';
 import { NavigationContext, type ScreenName } from './src/navigation';
 import { DriverHomeScreen } from './src/screens/DriverHomeScreen';
 import { ProofOfDeliveryScreen } from './src/screens/ProofOfDeliveryScreen';
@@ -18,8 +19,10 @@ export default function App() {
   const Screen = SCREENS[screen];
 
   return (
-    <NavigationContext.Provider value={navigation}>
-      <Screen />
-    </NavigationContext.Provider>
+    <DriverDataProvider>
+      <NavigationContext.Provider value={navigation}>
+        <Screen />
+      </NavigationContext.Provider>
+    </DriverDataProvider>
   );
 }

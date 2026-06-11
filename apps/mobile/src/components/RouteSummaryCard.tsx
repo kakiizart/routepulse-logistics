@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { DAY } from '../data';
+import type { DayVm } from '../data';
 import { colors, radius } from '../theme';
 import { Card } from './Card';
 import { StatusBadge } from './StatusBadge';
@@ -14,41 +14,41 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 /** Today's route at a glance: stop counts, progress, finish estimate, efficiency. */
-export function RouteSummaryCard() {
+export function RouteSummaryCard({ day }: { day: DayVm }) {
   return (
     <Card>
       <View style={styles.headerRow}>
-        <Text style={styles.routeId}>Route ID: {DAY.routeCode}</Text>
-        <StatusBadge tone="info" label={DAY.status} dot />
+        <Text style={styles.routeId}>Route ID: {day.routeCode}</Text>
+        <StatusBadge tone="info" label={day.status} dot />
       </View>
 
       <View style={styles.divider} />
 
       <View style={styles.statsRow}>
-        <Stat value={String(DAY.stopsTotal)} label="Total Stops" />
-        <Stat value={String(DAY.stopsCompleted)} label="Completed" />
-        <Stat value={String(DAY.stopsRemaining)} label="Remaining" />
+        <Stat value={String(day.stopsTotal)} label="Total Stops" />
+        <Stat value={String(day.stopsCompleted)} label="Completed" />
+        <Stat value={String(day.stopsRemaining)} label="Remaining" />
       </View>
 
       <View style={styles.progressRow}>
-        <Text style={styles.progressText}>{DAY.completePct}% Complete</Text>
-        <Text style={styles.progressText}>{DAY.remainingMiles} mi remaining</Text>
+        <Text style={styles.progressText}>{day.completePct}% Complete</Text>
+        <Text style={styles.progressText}>{day.remainingMiles} mi remaining</Text>
       </View>
       <View
         style={styles.track}
         accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: DAY.completePct }}
+        accessibilityValue={{ min: 0, max: 100, now: day.completePct }}
       >
-        <View style={[styles.fill, { width: `${DAY.completePct}%` }]} />
+        <View style={[styles.fill, { width: `${day.completePct}%` }]} />
       </View>
 
       <View style={styles.footerRow}>
         <Text style={styles.footerItem}>
-          Est. finish <Text style={styles.footerStrong}>{DAY.estFinish}</Text>
+          Est. finish <Text style={styles.footerStrong}>{day.estFinish}</Text>
         </Text>
         <Text style={styles.footerItem}>
           Route efficiency{' '}
-          <Text style={[styles.footerStrong, { color: colors.blue }]}>{DAY.efficiencyPct}%</Text>
+          <Text style={[styles.footerStrong, { color: colors.blue }]}>{day.efficiencyPct}%</Text>
         </Text>
       </View>
     </Card>

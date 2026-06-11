@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { ActionButton } from '../components/ActionButton';
 import { Card } from '../components/Card';
 import { ChecklistItem } from '../components/ChecklistItem';
@@ -9,7 +10,7 @@ import { MobileAppShell } from '../components/MobileAppShell';
 import { ProofPhotoCard } from '../components/ProofPhotoCard';
 import { SignatureBox } from '../components/SignatureBox';
 import { StatusBadge } from '../components/StatusBadge';
-import { DAY, NEXT_STOP, ROUTE, shortAddress } from '../data';
+import { useDriverData } from '../lib/driver-data';
 import { useNavigation } from '../navigation';
 import { colors, radius } from '../theme';
 
@@ -21,16 +22,51 @@ const CHECKLIST = [
   'Signature captured',
 ];
 
+const DEFAULT_NOTE = 'Left with receiving department.';
+
 export function ProofOfDeliveryScreen() {
   const { navigate } = useNavigation();
-  const customer = NEXT_STOP.customer;
+  const { vm, submitProof } = useDriverData();
+  const [busy, setBusy] = useState(false);
+  const notesRef = useRef(DEFAULT_NOTE);
+  const stop = vm.nextStop;
+
+  if (!stop) {
+    return (
+      <MobileAppShell
+        header={<DriverHeader title="Proof of Delivery" onBack={() => navigate('home')} />}
+        activeTab="route"
+      >
+        <Card>
+          <Text style={styles.allDoneText}>All stops completed — great work today.</Text>
+        </Card>
+      </MobileAppShell>
+    );
+  }
+
+  const onSubmit = async () => {
+    setBusy(true);
+    // MVP: placeholder photo/signature values — real capture lands in a later phase.
+    const ok = await submitProof(stop.shipmentId, {
+      photoUrl: 'demo://proof-photo.jpg',
+      signatureName: stop.contactName ?? 'Receiving desk',
+      checklist: CHECKLIST,
+      notes: notesRef.current,
+    });
+    setBusy(false);
+    if (ok) {
+      navigate('home');
+    } else {
+      Alert.alert('Submit failed', 'Could not submit proof of delivery. Please try again.');
+    }
+  };
 
   return (
     <MobileAppShell
       header={
         <DriverHeader
           title="Proof of Delivery"
-          subtitle={`Stop ${NEXT_STOP.seq} of ${DAY.stopsTotal}`}
+          subtitle={`Stop ${stop.seq} of ${vm.day.stopsTotal}`}
           badge={{ tone: 'success', label: 'On Time', dot: true }}
           onBack={() => navigate('stopDetails')}
         />
@@ -44,8 +80,8 @@ export function ProofOfDeliveryScreen() {
             <Icon name="building" size={22} color={colors.textBody} />
           </View>
           <View style={styles.customerBlock}>
-            <Text style={styles.customerName}>{customer.name}</Text>
-            <Text style={styles.address}>{shortAddress(customer)}</Text>
+            <Text style={styles.customerName}>{stop.name}</Text>
+            <Text style={styles.address}>{stop.address}</Text>
           </View>
         </View>
 
@@ -54,11 +90,11 @@ export function ProofOfDeliveryScreen() {
         <View style={styles.grid}>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Delivered at</Text>
-            <Text style={styles.gridValue}>{NEXT_STOP.deliveredAt}</Text>
+            <Text style={styles.gridValue}>{stop.deliveredAt}</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Delivery Window</Text>
-            <Text style={styles.gridValue}>{NEXT_STOP.window}</Text>
+            <Text style={styles.gridValue}>{stop.window}</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Status</Text>
@@ -66,7 +102,7 @@ export function ProofOfDeliveryScreen() {
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.gridLabel}>Route ID</Text>
-            <Text style={styles.gridValue}>{ROUTE.code}</Text>
+            <Text style={styles.gridValue}>{vm.day.routeCode}</Text>
           </View>
         </View>
       </Card>
@@ -79,20 +115,25 @@ export function ProofOfDeliveryScreen() {
       <Card style={styles.checklistCard}>
         <View style={styles.checklistHeader}>
           <Text style={styles.checklistTitle}>Delivery Checklist</Text>
-          <StatusBadge tone="success" label="5 of 5" />
+          <StatusBadge tone="success" label={`${CHECKLIST.length} of ${CHECKLIST.length}`} />
         </View>
         {CHECKLIST.map((item) => (
           <ChecklistItem key={item} label={item} checked />
         ))}
       </Card>
 
-      <DeliveryNotesCard initialValue="Left with receiving department." />
+      <DeliveryNotesCard
+        initialValue={DEFAULT_NOTE}
+        onChangeText={(text) => {
+          notesRef.current = text;
+        }}
+      />
 
       {/* Ready-to-submit banner */}
       <View style={styles.banner}>
         <Icon name="info" size={18} color={colors.textMuted} />
         <Text style={styles.bannerText}>
-          Ready to submit. This will mark Stop {NEXT_STOP.seq} as delivered and notify dispatch.
+          Ready to submit. This will mark Stop {stop.seq} as delivered and notify dispatch.
         </Text>
       </View>
 
@@ -101,16 +142,18 @@ export function ProofOfDeliveryScreen() {
           label="Submit Proof of Delivery"
           icon="checkCircle"
           variant="primary"
-          onPress={() => navigate('home')}
+          disabled={busy}
+          onPress={() => void onSubmit()}
           accessibilityHint="Marks the stop delivered and returns to the route"
         />
-        <ActionButton label="Save Draft" variant="ghost" />
+        <ActionButton label="Save Draft" variant="ghost" disabled={busy} />
       </View>
     </MobileAppShell>
   );
 }
 
 const styles = StyleSheet.create({
+  allDoneText: { fontSize: 15, fontWeight: '600', color: colors.textBody },
   confirmCard: { gap: 14 },
   customerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   customerTile: {

@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { NEXT_STOP, shortAddress } from '../data';
+import type { NextStopVm } from '../data';
 import { colors, radius, shadowCard } from '../theme';
 import { ActionButton } from './ActionButton';
 import { Icon } from './Icon';
@@ -10,13 +10,14 @@ import { StatusBadge } from './StatusBadge';
  * from the Stitch mock.
  */
 export function NextStopCard({
+  stop,
   onNavigate,
   onDetails,
 }: {
+  stop: NextStopVm;
   onNavigate?: () => void;
   onDetails?: () => void;
 }) {
-  const c = NEXT_STOP.customer;
   return (
     <View style={styles.wrapper}>
       <View style={styles.tag}>
@@ -25,22 +26,22 @@ export function NextStopCard({
       <View style={styles.card}>
         <View style={styles.nameRow}>
           <Icon name="mapPin" size={18} color={colors.navy900} />
-          <Text style={styles.name}>{c.name}</Text>
+          <Text style={styles.name}>{stop.name}</Text>
         </View>
-        <Text style={styles.address}>{shortAddress(c)}</Text>
+        <Text style={styles.address}>{stop.address}</Text>
 
         <View style={styles.windowPanel}>
           <View style={styles.windowCol}>
             <Text style={styles.windowLabel}>Window</Text>
-            <Text style={styles.windowValue}>{NEXT_STOP.window}</Text>
+            <Text style={styles.windowValue}>{stop.window}</Text>
           </View>
           <View style={[styles.windowCol, styles.windowColRight]}>
             <Text style={styles.windowLabel}>ETA</Text>
-            <Text style={[styles.windowValue, styles.etaValue]}>{NEXT_STOP.eta}</Text>
+            <Text style={[styles.windowValue, styles.etaValue]}>{stop.eta}</Text>
           </View>
         </View>
 
-        <StatusBadge tone="danger" label={NEXT_STOP.priorityLabel} />
+        <StatusBadge tone={stop.priorityTone} label={stop.priorityLabel} />
 
         <View style={styles.buttons}>
           <ActionButton

@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { DAY, RISK_ALERT } from '../data';
+import type { DayVm } from '../data';
 import { colors, radius, shadowOverlay } from '../theme';
 import { Icon } from './Icon';
 
@@ -13,32 +13,34 @@ function Stat({ label, value, valueColor }: { label: string; value: string; valu
 }
 
 /** Floating bottom sheet on the route map: progress bar + day stats + risk chip. */
-export function ProgressSheet() {
+export function ProgressSheet({ day, riskTitle }: { day: DayVm; riskTitle?: string | null }) {
   return (
     <View style={styles.sheet}>
       <View style={styles.headerRow}>
         <Text style={styles.headline}>
-          {DAY.stopsCompleted} of {DAY.stopsTotal} stops completed
+          {day.stopsCompleted} of {day.stopsTotal} stops completed
         </Text>
-        <View style={styles.riskChip}>
-          <Icon name="alertTriangle" size={14} color={colors.amber} strokeWidth={2.2} />
-          <Text style={styles.riskText}>{RISK_ALERT.title}</Text>
-        </View>
+        {riskTitle ? (
+          <View style={styles.riskChip}>
+            <Icon name="alertTriangle" size={14} color={colors.amber} strokeWidth={2.2} />
+            <Text style={styles.riskText}>{riskTitle}</Text>
+          </View>
+        ) : null}
       </View>
 
       <View
         style={styles.track}
         accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: DAY.completePct }}
+        accessibilityValue={{ min: 0, max: 100, now: day.completePct }}
       >
-        <View style={[styles.fillDone, { width: `${DAY.completePct}%` }]} />
-        <View style={styles.fillRisk} />
+        <View style={[styles.fillDone, { width: `${day.completePct}%` }]} />
+        {riskTitle ? <View style={styles.fillRisk} /> : null}
       </View>
 
       <View style={styles.statsRow}>
-        <Stat label="Remaining" value={`${DAY.remainingMiles} mi`} />
-        <Stat label="Est. Finish" value={DAY.estFinish} />
-        <Stat label="Efficiency" value={`${DAY.efficiencyPct}%`} valueColor={colors.blue} />
+        <Stat label="Remaining" value={`${day.remainingMiles} mi`} />
+        <Stat label="Est. Finish" value={day.estFinish} />
+        <Stat label="Efficiency" value={`${day.efficiencyPct}%`} valueColor={colors.blue} />
       </View>
     </View>
   );

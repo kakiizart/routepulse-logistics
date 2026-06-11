@@ -99,3 +99,98 @@ export const RISK_ALERT = {
   title: `${DAY.stopsAtRisk} stop at risk`,
   body: 'Lakeview Clinic time window may be missed by 8 minutes.',
 } as const;
+
+// ---------------------------------------------------------------------------
+// Screen view models — one shape the screens render, whether the data came
+// from the API (`lib/live-data.ts`) or from the bundled demo above.
+// ---------------------------------------------------------------------------
+
+export interface DayVm {
+  /** Backend route id — absent in offline demo mode. */
+  routeId?: string;
+  routeCode: string;
+  status: string;
+  stopsTotal: number;
+  stopsCompleted: number;
+  stopsRemaining: number;
+  completePct: number;
+  remainingMiles: number;
+  estFinish: string;
+  efficiencyPct: number;
+  stopsAtRisk: number;
+}
+
+export interface StopVm {
+  seq: number;
+  /** Stop id for driver actions (= shipment id) — absent in offline demo mode. */
+  shipmentId?: string;
+  name: string;
+  state: DriverStop['state'];
+  eta?: string;
+}
+
+export interface NextStopVm {
+  shipmentId?: string;
+  seq: number;
+  name: string;
+  address: string;
+  contactName?: string;
+  /** Already display-formatted, e.g. `(814) 555-2350`. */
+  contactPhone: string;
+  window: string;
+  eta: string;
+  priorityLabel: string;
+  priorityTone: 'danger' | 'info';
+  packageCount: number;
+  totalWeightLb: number;
+  specialInstructions: string;
+  accessNote?: string;
+  /** Shown on the proof-of-delivery confirmation grid. */
+  deliveredAt: string;
+}
+
+export interface RiskAlertVm {
+  title: string;
+  body: string;
+}
+
+export interface DriverDayVm {
+  driverId?: string;
+  driverFirstName: string;
+  vehicleLabel: string;
+  day: DayVm;
+  nextStop: NextStopVm | null;
+  stopSequence: StopVm[];
+  riskAlert: RiskAlertVm | null;
+}
+
+/** The locked demo day, as a view model — fallback when the API is unreachable. */
+export const MOCK_DRIVER_DAY: DriverDayVm = {
+  driverId: DRIVER.id,
+  driverFirstName: DRIVER_FIRST_NAME,
+  vehicleLabel: VEHICLE.label,
+  day: { ...DAY, routeId: undefined },
+  nextStop: {
+    seq: NEXT_STOP.seq,
+    name: NEXT_STOP.customer.name,
+    address: shortAddress(NEXT_STOP.customer),
+    contactName: NEXT_STOP.customer.contactName,
+    contactPhone: displayPhone(NEXT_STOP.customer.contactPhone),
+    window: NEXT_STOP.window,
+    eta: NEXT_STOP.eta,
+    priorityLabel: NEXT_STOP.priorityLabel,
+    priorityTone: 'danger',
+    packageCount: NEXT_STOP.packageCount,
+    totalWeightLb: NEXT_STOP.totalWeightLb,
+    specialInstructions: NEXT_STOP.specialInstructions,
+    accessNote: NEXT_STOP.accessNote,
+    deliveredAt: NEXT_STOP.deliveredAt,
+  },
+  stopSequence: STOP_SEQUENCE.map((s) => ({
+    seq: s.seq,
+    name: s.customer.name,
+    state: s.state,
+    eta: s.eta,
+  })),
+  riskAlert: RISK_ALERT,
+};

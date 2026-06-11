@@ -4,7 +4,8 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.schemas import Route, RouteStatus, RouteStop
+from app.schemas import DriverRouteToday, Route, RouteStatus, RouteStop
+from app.services import driver_routes as driver_route_service
 from app.services import routes as route_service
 
 router = APIRouter(prefix="/routes", tags=["routes"])
@@ -21,6 +22,18 @@ async def list_routes(
 @router.get("/today", response_model=list[Route])
 async def list_routes_today() -> list[Route]:
     return await route_service.list_routes_today()
+
+
+@router.get("/driver/{driver_id}/today", response_model=DriverRouteToday)
+async def get_driver_route_today(driver_id: str) -> DriverRouteToday:
+    """The mobile driver app's day in one call: route, enriched stops, progress."""
+    view = await driver_route_service.get_driver_route_today(driver_id)
+    if view is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            detail=f"No route today for driver {driver_id}.",
+        )
+    return view
 
 
 @router.get("/{route_id}", response_model=Route)

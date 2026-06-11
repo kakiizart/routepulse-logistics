@@ -15,6 +15,13 @@ from app.schemas.auth import AuthSession, LoginRequest, User
 from app.schemas.common import Address, LatLng
 from app.schemas.customer import Customer
 from app.schemas.driver import Driver
+from app.schemas.driver_route import (
+    DelayReportRequest,
+    DriverRouteToday,
+    DriverStopDetail,
+    ProofOfDeliveryRequest,
+    StopActionResult,
+)
 from app.schemas.enums import (
     DeliveryPriority,
     DeliveryRiskLevel,
@@ -51,12 +58,15 @@ __all__ = [
     "AnalyticsOverview",
     "AuthSession",
     "Customer",
+    "DelayReportRequest",
     "DeliveryPriority",
     "DeliveryRiskLevel",
     "Driver",
     "DriverLocation",
     "DriverLocationEvent",
+    "DriverRouteToday",
     "DriverStatus",
+    "DriverStopDetail",
     "FleetDriverStatus",
     "FleetSummary",
     "KpiSnapshot",
@@ -70,8 +80,10 @@ __all__ = [
     "OptimizationRunResult",
     "OptimizedRoute",
     "OptimizedStop",
+    "ProofOfDeliveryRequest",
     "SaveOptimizationResult",
     "SolverStatus",
+    "StopActionResult",
     "Route",
     "RouteStatus",
     "RouteStop",

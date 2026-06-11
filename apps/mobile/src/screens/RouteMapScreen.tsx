@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { ActionButton } from '../components/ActionButton';
 import { DriverHeader } from '../components/DriverHeader';
@@ -6,16 +6,17 @@ import { Icon } from '../components/Icon';
 import { MapActionButton } from '../components/MapActionButton';
 import { MobileAppShell } from '../components/MobileAppShell';
 import { ProgressSheet } from '../components/ProgressSheet';
-import { DAY, NEXT_STOP, shortAddress } from '../data';
+import { useDriverData } from '../lib/driver-data';
 import { useNavigation } from '../navigation';
 import { colors, radius, shadowOverlay } from '../theme';
 
 /**
- * Static street-map placeholder: optimized route line through stops 6–10,
- * driver location, completed/next/at-risk pin states. Real Mapbox integration
- * replaces this in a later phase.
+ * Static street-map placeholder: optimized route line through the stops,
+ * driver location, completed/next/at-risk pin states. Real React Native Maps /
+ * Mapbox integration replaces this in a later phase; the destination label
+ * already follows the live next stop.
  */
-function DriverRouteMap() {
+function DriverRouteMap({ nextStopName }: { nextStopName: string }) {
   // Stop pin geometry (viewBox 360×560)
   const pins = {
     s6: { x: 90, y: 165 },
@@ -88,7 +89,7 @@ function DriverRouteMap() {
         {/* destination label, offset so it never collides with the pin */}
         <Rect x={pins.s7.x - 78} y={pins.s7.y + 24} width="156" height="22" rx="5" fill="#ffffff" stroke="#e2e8f0" />
         <SvgText x={pins.s7.x} y={pins.s7.y + 39} textAnchor="middle" fontSize="11" fontWeight="600" fill="#334155">
-          Bayfront Medical Supply
+          {nextStopName}
         </SvgText>
       </G>
 
@@ -121,51 +122,54 @@ function DriverRouteMap() {
 
 export function RouteMapScreen() {
   const { navigate } = useNavigation();
-  const customer = NEXT_STOP.customer;
+  const { vm, sendTestPing } = useDriverData();
+  const stop = vm.nextStop;
 
   return (
     <MobileAppShell
       header={
         <DriverHeader
-          subtitle={DAY.routeCode}
-          badge={{ tone: 'info', label: DAY.status, dot: true }}
+          subtitle={vm.day.routeCode}
+          badge={{ tone: 'info', label: vm.day.status, dot: true }}
         />
       }
       activeTab="map"
       scroll={false}
     >
       <View style={styles.mapArea}>
-        <DriverRouteMap />
+        <DriverRouteMap nextStopName={stop?.name ?? 'Route complete'} />
 
         {/* Floating next-stop card */}
-        <View style={styles.nextStopCard}>
-          <View style={styles.nextStopHeader}>
-            <Text style={styles.nextStopLabel}>Next Stop</Text>
-            <View style={styles.etaBlock}>
-              <Text style={styles.etaValue}>{NEXT_STOP.eta}</Text>
-              <Text style={styles.etaLabel}>ETA</Text>
+        {stop ? (
+          <View style={styles.nextStopCard}>
+            <View style={styles.nextStopHeader}>
+              <Text style={styles.nextStopLabel}>Next Stop</Text>
+              <View style={styles.etaBlock}>
+                <Text style={styles.etaValue}>{stop.eta}</Text>
+                <Text style={styles.etaLabel}>ETA</Text>
+              </View>
             </View>
-          </View>
-          <Text style={styles.customerName}>{customer.name}</Text>
-          <View style={styles.addressRow}>
-            <Icon name="mapPin" size={14} color={colors.textMuted} />
-            <Text style={styles.address}>{shortAddress(customer)}</Text>
-          </View>
-          <View style={styles.windowRow}>
-            <Text style={styles.windowText}>Window: {NEXT_STOP.window}</Text>
-            <View style={styles.onTimeChip}>
-              <Icon name="clock" size={13} color={colors.emerald} strokeWidth={2.2} />
-              <Text style={styles.onTimeText}>On Time</Text>
+            <Text style={styles.customerName}>{stop.name}</Text>
+            <View style={styles.addressRow}>
+              <Icon name="mapPin" size={14} color={colors.textMuted} />
+              <Text style={styles.address}>{stop.address}</Text>
             </View>
+            <View style={styles.windowRow}>
+              <Text style={styles.windowText}>Window: {stop.window}</Text>
+              <View style={styles.onTimeChip}>
+                <Icon name="clock" size={13} color={colors.emerald} strokeWidth={2.2} />
+                <Text style={styles.onTimeText}>On Time</Text>
+              </View>
+            </View>
+            <ActionButton
+              label="Navigate"
+              icon="navigate"
+              variant="primary"
+              onPress={() => navigate('stopDetails')}
+              accessibilityHint="Opens stop details"
+            />
           </View>
-          <ActionButton
-            label="Navigate"
-            icon="navigate"
-            variant="primary"
-            onPress={() => navigate('stopDetails')}
-            accessibilityHint="Opens stop details"
-          />
-        </View>
+        ) : null}
 
         {/* Floating map controls */}
         <View style={styles.controls}>
@@ -173,10 +177,21 @@ export function RouteMapScreen() {
           <MapActionButton icon="layers" label="Layers" />
           <MapActionButton icon="traffic" label="Traffic" />
           <MapActionButton icon="phone" label="Dispatch" emphasis />
+          {__DEV__ ? (
+            // Dev/demo only: posts one simulated GPS ping to the backend so the
+            // dispatcher live map reacts. Real device GPS lands in a later phase.
+            <MapActionButton
+              icon="navigate"
+              label="Test Ping"
+              onPress={() => {
+                void sendTestPing().then((message) => Alert.alert('GPS ping', message));
+              }}
+            />
+          ) : null}
         </View>
 
         <View style={styles.sheetWrap}>
-          <ProgressSheet />
+          <ProgressSheet day={vm.day} riskTitle={vm.riskAlert?.title ?? null} />
         </View>
       </View>
     </MobileAppShell>
