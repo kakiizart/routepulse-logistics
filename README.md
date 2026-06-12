@@ -39,13 +39,13 @@ routepulse-logistics/
 
 ## Prerequisites
 
-| Tool      | Version  | Notes                                       |
-| --------- | -------- | ------------------------------------------- |
-| Node.js   | `>= 22`  | Use `nvm use` (see `.nvmrc`).               |
-| pnpm      | `>= 9`   | `npm i -g pnpm` or `corepack enable`.       |
-| Python    | `>= 3.11`| For `services/api`.                         |
-| Docker    | `>= 24`  | For Postgres + Redis via Compose.           |
-| (later) Expo Go | latest | To run the mobile app on a device.    |
+| Tool            | Version   | Notes                                 |
+| --------------- | --------- | ------------------------------------- |
+| Node.js         | `>= 22`   | Use `nvm use` (see `.nvmrc`).         |
+| pnpm            | `>= 9`    | `npm i -g pnpm` or `corepack enable`. |
+| Python          | `>= 3.11` | For `services/api`.                   |
+| Docker          | `>= 24`   | For Postgres + Redis via Compose.     |
+| (later) Expo Go | latest    | To run the mobile app on a device.    |
 
 ## Local dev — quickstart
 
@@ -91,7 +91,12 @@ pnpm format:check  # prettier check (used by CI)
 pnpm infra:up      # docker compose up Postgres + Redis
 pnpm infra:down    # docker compose down
 pnpm infra:logs    # tail compose logs
+pnpm load:smoke    # k6 smoke test (requires k6 + the API running on :8000)
+pnpm load:all      # full k6 performance suite — see docs/performance-testing.md
 ```
+
+Other `load:*` scenarios: `load:api`, `load:shipments`, `load:optimization`, `load:gps`,
+`load:websocket`, `load:analytics`. All target `BASE_URL` (default `http://localhost:8000`).
 
 ## Env files
 
@@ -107,16 +112,16 @@ Real `.env` files are gitignored.
 
 ## Roadmap (high level)
 
-| Phase | Scope                                                                | Layers           |
-| ----- | -------------------------------------------------------------------- | ---------------- |
-| 0     | Monorepo + infra + placeholder apps (this commit)                    | L1, L2, L3       |
-| 1     | DB schema + Erie PA seed                                             | L3               |
-| 2     | Read APIs (drivers, shipments, routes)                               | L2               |
-| 3     | Dispatcher dashboard (real data)                                     | L1               |
-| 4     | Driver mobile app (real data)                                        | L1               |
-| 5     | Route optimization (OR-Tools)                                        | L2, L6           |
-| 6     | Live tracking (WebSockets + Redis pub/sub)                           | L2, L11          |
-| 7+    | Auth/RLS, rate limiting, caching, observability, k6 perf, deploy     | L4, L8–L14       |
+| Phase | Scope                                                            | Layers     |
+| ----- | ---------------------------------------------------------------- | ---------- |
+| 0     | Monorepo + infra + placeholder apps (this commit)                | L1, L2, L3 |
+| 1     | DB schema + Erie PA seed                                         | L3         |
+| 2     | Read APIs (drivers, shipments, routes)                           | L2         |
+| 3     | Dispatcher dashboard (real data)                                 | L1         |
+| 4     | Driver mobile app (real data)                                    | L1         |
+| 5     | Route optimization (OR-Tools)                                    | L2, L6     |
+| 6     | Live tracking (WebSockets + Redis pub/sub)                       | L2, L11    |
+| 7+    | Auth/RLS, rate limiting, caching, observability, k6 perf, deploy | L4, L8–L14 |
 
 See [`docs/architecture.md`](docs/architecture.md) for the full plan.
 

@@ -18,7 +18,15 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\" --ignore-path .gitignore",
     "infra:up": "docker compose -f infra/docker-compose.yml --env-file infra/.env up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml --env-file infra/.env down",
-    "infra:logs": "docker compose -f infra/docker-compose.yml logs -f"
+    "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
+    "load:smoke": "k6 run tests/load/k6/smoke.test.js",
+    "load:api": "k6 run tests/load/k6/api-load.test.js",
+    "load:shipments": "k6 run tests/load/k6/shipment-import-load.test.js",
+    "load:optimization": "k6 run tests/load/k6/optimization-load.test.js",
+    "load:gps": "k6 run tests/load/k6/gps-ingest.test.js",
+    "load:websocket": "k6 run tests/load/k6/websocket-live-tracking.test.js",
+    "load:analytics": "k6 run tests/load/k6/analytics-load.test.js",
+    "load:all": "pnpm load:smoke && pnpm load:api && pnpm load:shipments && pnpm load:optimization && pnpm load:gps && pnpm load:websocket && pnpm load:analytics"
   },
   "devDependencies": {
     "prettier": "^3.4.2",

@@ -1,0 +1,98 @@
+# L14 performance tests — OPTIONAL and MANUAL ONLY (workflow_dispatch).
+#
+# Never runs on push/PR and never targets production automatically. By default
+# it boots the FastAPI service in fixtures mode (no Postgres/Redis, no
+# persistence) inside the runner and aims k6 at localhost. Passing a base_url
+# skips the in-job API and targets that environment instead — only ever point
+# this at staging/test environments you own.
+
+name: Performance tests (k6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Which k6 scenario to run'
+        type: choice
+        default: smoke
+        options:
+          - smoke
+          - api
+          - shipments
+          - optimization
+          - gps
+          - websocket
+          - analytics
+          - all
+      base_url:
+        description: 'Target API origin. Leave empty to boot the API inside the runner (fixtures mode). NEVER point at production.'
+        type: string
+        default: ''
+
+jobs:
+  k6:
+    name: k6 (${{ inputs.test }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        if: inputs.base_url == ''
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: services/api/requirements.txt
+
+      - name: Install API dependencies
+        if: inputs.base_url == ''
+        working-directory: services/api
+        run: pip install -r requirements.txt
+
+      - name: Start API (fixtures mode — no DB/Redis, nothing persisted)
+        if: inputs.base_url == ''
+        working-directory: services/api
+        env:
+          DATABASE_ENABLED: 'false'
+          REDIS_ENABLED: 'false'
+        run: |
+          nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health > /dev/null; then
+              echo "API is up."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "API failed to start:" && cat uvicorn.log && exit 1
+
+      - name: Install k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 scenario
+        env:
+          BASE_URL: ${{ inputs.base_url != '' && inputs.base_url || 'http://127.0.0.1:8000' }}
+        run: |
+          run_one() {
+            echo "::group::k6 $1"
+            k6 run "tests/load/k6/$1"
+            echo "::endgroup::"
+          }
+          case "${{ inputs.test }}" in
+            smoke)        run_one smoke.test.js ;;
+            api)          run_one api-load.test.js ;;
+            shipments)    run_one shipment-import-load.test.js ;;
+            optimization) run_one optimization-load.test.js ;;
+            gps)          run_one gps-ingest.test.js ;;
+            websocket)    run_one websocket-live-tracking.test.js ;;
+            analytics)    run_one analytics-load.test.js ;;
+            all)
+              run_one smoke.test.js
+              run_one api-load.test.js
+              run_one shipment-import-load.test.js
+              run_one optimization-load.test.js
+              run_one gps-ingest.test.js
+              run_one websocket-live-tracking.test.js
+              run_one analytics-load.test.js
+              ;;
+          esac
