@@ -72,6 +72,8 @@ jobs:
       - name: Run k6 scenario
         env:
           BASE_URL: ${{ inputs.base_url != '' && inputs.base_url || 'http://127.0.0.1:8000' }}
+          # The in-runner API serves fixture IDs (slugs), not the Postgres seed UUIDs.
+          FIXTURE_IDS: ${{ inputs.base_url == '' && 'true' || 'false' }}
         run: |
           run_one() {
             echo "::group::k6 $1"

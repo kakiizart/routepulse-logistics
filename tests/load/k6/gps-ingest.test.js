@@ -19,7 +19,7 @@
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { API, JSON_HEADERS, SEEDED_DRIVER_IDS, jitteredEriePosition, jsonBody } from './lib.js';
+import { API, DRIVER_IDS, JSON_HEADERS, jitteredEriePosition, jsonBody } from './lib.js';
 
 const INCLUDE_PEAK = __ENV.INCLUDE_PEAK === 'true';
 
@@ -50,9 +50,11 @@ export const options = {
 };
 
 export default function () {
-  const driverId = SEEDED_DRIVER_IDS[__VU % SEEDED_DRIVER_IDS.length];
+  const driverId = DRIVER_IDS[__VU % DRIVER_IDS.length];
   const position = jitteredEriePosition(__VU, __ITER);
 
+  // routeId is intentionally omitted — the ingest endpoint accepts pings
+  // without one. To pin pings to a route, send SEEDED_ROUTE_ERP_104 (lib.js).
   const payload = JSON.stringify({
     lat: position.lat,
     lng: position.lng,
@@ -70,7 +72,7 @@ export default function () {
     'ping: status 200': (r) => r.status === 200,
     'ping: echoes driver + position': (r) => {
       const body = jsonBody(r);
-      return body !== null && body.driverId === driverId && body.location.lat === position.lat;
+      return body !== null && body.driverId === driverId && body.location.latitude === position.lat;
     },
   });
 

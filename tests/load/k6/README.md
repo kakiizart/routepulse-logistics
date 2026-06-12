@@ -35,7 +35,12 @@ k6 run -e BASE_URL=https://staging.routepulse.example tests/load/k6/smoke.test.j
 | `websocket-live-tracking.test.js` · `load:websocket` | Dispatcher WS sessions, 10 → 25 (→ 50) connections   | connect & snapshot rate >99%                     |
 | `analytics-load.test.js` · `load:analytics`          | KPI + overview aggregations, ramp 10 → 30 VUs        | errors <1%, p95 <700 ms                          |
 
-`lib.js` holds the shared config (BASE_URL, seeded driver IDs, Erie jitter).
+`lib.js` holds the shared config (BASE_URL, seeded driver UUIDs from
+`supabase/seed.sql`, Erie jitter). The GPS test posts to the seeded driver
+UUIDs (`20000000-0000-4000-a000-00000000000{1..5}` — Marcus Johnson, Sarah
+Chen, David Kim, Elena Rodriguez, James Carter) by default; when the API runs
+**without** Postgres it serves fixture slug IDs instead, so add
+`-e FIXTURE_IDS=true` in that mode.
 
 ## Environment flags
 
@@ -46,6 +51,7 @@ k6 run -e BASE_URL=https://staging.routepulse.example tests/load/k6/smoke.test.j
 | `SAVE_RESULTS=true`             | optimization    | Calls `POST /jobs/{id}/save` — **writes** routes/stops. Off by default. |
 | `EXPECT_DEMO_CALIBRATION=false` | optimization    | Skip the `demoCalibration: applied` assertion on non-seeded data.       |
 | `INCLUDE_PEAK=true`             | gps, websocket  | Adds the 250-driver / 50-dispatcher peak stage.                         |
+| `FIXTURE_IDS=true`              | gps             | Use fixture slug driver IDs (API running without Postgres).             |
 | `VUS`, `ITERATIONS`             | optimization    | Solver concurrency / total runs (defaults 3 / 15).                      |
 | `SESSION_SECONDS`               | websocket       | How long each dispatcher holds the socket (default 30).                 |
 
