@@ -12,7 +12,7 @@ import { colors, radius } from '../theme';
 
 export function DriverHomeScreen() {
   const { navigate } = useNavigation();
-  const { vm, loading, error, refresh } = useDriverData();
+  const { vm, loading, error, refresh, selectStop } = useDriverData();
 
   if (loading) {
     return (
@@ -24,6 +24,13 @@ export function DriverHomeScreen() {
       </MobileAppShell>
     );
   }
+
+  const nextStop = vm.nextStop;
+  // Select the tapped stop, then open Stop Details for it.
+  const openStop = (seq: number) => {
+    selectStop(seq);
+    navigate('stopDetails');
+  };
 
   return (
     <MobileAppShell header={<DriverHeader />} activeTab="route">
@@ -53,11 +60,11 @@ export function DriverHomeScreen() {
 
       <RouteSummaryCard day={vm.day} />
 
-      {vm.nextStop ? (
+      {nextStop ? (
         <NextStopCard
-          stop={vm.nextStop}
+          stop={nextStop}
           onNavigate={() => navigate('routeMap')}
-          onDetails={() => navigate('stopDetails')}
+          onDetails={() => openStop(nextStop.seq)}
         />
       ) : null}
 
@@ -75,12 +82,8 @@ export function DriverHomeScreen() {
         <Text style={styles.sectionTitle}>Stop Sequence</Text>
       </View>
       <View style={styles.stopList}>
-        {vm.stopSequence.map((stop) => (
-          <StopListItem
-            key={stop.seq}
-            stop={stop}
-            onPress={stop.state === 'next' ? () => navigate('stopDetails') : undefined}
-          />
+        {vm.stops.map((stop) => (
+          <StopListItem key={stop.seq} stop={stop} onPress={() => openStop(stop.seq)} />
         ))}
       </View>
     </MobileAppShell>

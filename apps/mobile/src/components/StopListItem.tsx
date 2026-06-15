@@ -26,6 +26,7 @@ export function StopListItem({ stop, onPress }: { stop: StopVm; onPress?: () => 
       accessibilityLabel={`Stop ${stop.seq}: ${stop.name}, ${
         isNext ? `next stop, ETA ${stop.eta}` : meta.trailing
       }`}
+      accessibilityHint={onPress ? 'Opens stop details' : undefined}
       onPress={onPress}
       disabled={!onPress}
       style={[

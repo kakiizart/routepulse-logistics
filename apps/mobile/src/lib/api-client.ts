@@ -179,3 +179,11 @@ export const postDriverLocation = (driverId: string, update: LocationUpdateReque
     method: 'POST',
     body: update,
   });
+
+/**
+ * Latest known location for a driver (Redis-cached hot path). Throws `ApiError`
+ * with status 404 when the driver has not pinged yet — callers fall back to a
+ * demo coordinate.
+ */
+export const getDriverLocation = (driverId: string) =>
+  request<DriverLocationResponse>(`/api/v1/tracking/drivers/${driverId}`);

@@ -28,7 +28,7 @@ stop counts differ between modes by design — same as the dispatcher web app.
 | Driver Home       | Greeting (driver, truck), route summary, next-stop card, stop sequence, at-risk alert |
 | Stop Details      | Customer/contact/window/ETA/packages/weight/priority/instructions + the four status actions |
 | Proof of Delivery | Confirmation grid + submit (placeholder photo/signature, checklist, notes) |
-| Route Map         | Next-stop card, progress sheet, destination label (map graphic itself is still the static placeholder) |
+| Route Map         | Native map (Apple Maps on iPhone): depot, driver, ordered stop markers + route line; next-stop card + progress sheet; driver location polled from the tracking endpoint |
 
 ## Run API + mobile together
 
@@ -83,8 +83,13 @@ when the API restarts.
 
 The Route Map screen shows a **Test Ping** control in dev builds (`__DEV__`
 only). Tapping it POSTs one simulated Erie ping to
-`POST /api/v1/drivers/{driverId}/location` — watch it land on the dispatcher
-live-tracking map. No real device GPS or background location is used yet.
+`POST /api/v1/drivers/{driverId}/location`, then refreshes the on-map **driver
+marker** to the new position — and the ping also lands on the dispatcher
+live-tracking map. The mobile map reads the latest position from
+`GET /api/v1/tracking/drivers/{driverId}` and polls every ~7 s while the Route
+Map is open; it never requests device-location permission. No real device GPS or
+background location is used yet — see [`docs/maps.md`](maps.md) for the mobile
+map design and the future device-GPS path.
 
 For continuous movement, use the backend simulator instead:
 `python services/api/scripts/simulate_gps.py --all`.

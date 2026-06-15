@@ -26,10 +26,10 @@ const DEFAULT_NOTE = 'Left with receiving department.';
 
 export function ProofOfDeliveryScreen() {
   const { navigate } = useNavigation();
-  const { vm, submitProof } = useDriverData();
+  const { vm, submitProof, selectedStop } = useDriverData();
   const [busy, setBusy] = useState(false);
   const notesRef = useRef(DEFAULT_NOTE);
-  const stop = vm.nextStop;
+  const stop = selectedStop;
 
   if (!stop) {
     return (

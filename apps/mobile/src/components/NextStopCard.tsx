@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { NextStopVm } from '../data';
+import type { StopDetailVm } from '../data';
 import { colors, radius, shadowCard } from '../theme';
 import { ActionButton } from './ActionButton';
 import { Icon } from './Icon';
@@ -14,7 +14,7 @@ export function NextStopCard({
   onNavigate,
   onDetails,
 }: {
-  stop: NextStopVm;
+  stop: StopDetailVm;
   onNavigate?: () => void;
   onDetails?: () => void;
 }) {

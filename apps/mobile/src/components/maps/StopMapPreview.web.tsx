@@ -1,10 +1,15 @@
+/**
+ * Web fallback for the Stop Details map preview — the styled RoutePulse static
+ * thumbnail with a functional "Open Navigation" pill. Never imports
+ * react-native-maps. Same props as the native preview.
+ */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
-import { colors, radius, shadowOverlay } from '../theme';
-import { Icon } from './Icon';
+import { colors, radius, shadowOverlay } from '../../theme';
+import { Icon } from '../Icon';
+import type { StopMapPreviewProps } from './types';
 
-/** Small static map thumbnail with a centered "Open Navigation" pill. */
-export function MapPreview({ onOpenNavigation }: { onOpenNavigation?: () => void }) {
+export function StopMapPreview({ onOpenNavigation }: StopMapPreviewProps) {
   return (
     <View style={styles.frame}>
       <Svg width="100%" height="100%" viewBox="0 0 320 140" preserveAspectRatio="xMidYMid slice">

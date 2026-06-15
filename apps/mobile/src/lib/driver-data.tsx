@@ -14,7 +14,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { MOCK_DRIVER_DAY, type DriverDayVm } from '../data';
+import {
+  DEMO_MAP_DATA,
+  MOCK_DRIVER_DAY,
+  selectStopFromDay,
+  type DriverDayVm,
+  type StopDetailVm,
+} from '../data';
 import {
   getDriverRouteToday,
   getDrivers,
@@ -22,14 +28,25 @@ import {
   markStopFailed,
   reportStopDelay,
   submitProofOfDelivery,
+  type DriverRouteToday,
   type ProofOfDeliveryRequest,
 } from './api-client';
 import { DEMO_DRIVER_NAME } from './config';
+import type { RouteMapData } from './coordinates';
 import { sendSimulatedPing } from './gps';
-import { toDriverDayVm } from './live-data';
+import { toDriverDayVm, toRouteMapData } from './live-data';
 
 export interface DriverData {
   vm: DriverDayVm;
+  /** Route-map model (depot + ordered stops); demo data in offline mode. */
+  mapData: RouteMapData;
+  /**
+   * The stop Stop Details renders — the explicitly selected stop, or the
+   * current next stop when nothing has been selected. Always one of `vm.stops`.
+   */
+  selectedStop: StopDetailVm | null;
+  /** Select a stop by sequence; call before navigating to Stop Details. */
+  selectStop: (seq: number) => void;
   /** True when the API served the data; false in offline demo mode. */
   live: boolean;
   /** First load in flight. */
@@ -54,9 +71,12 @@ const DriverDataContext = createContext<DriverData | null>(null);
 
 export function DriverDataProvider({ children }: { children: ReactNode }) {
   const [vm, setVm] = useState<DriverDayVm>(MOCK_DRIVER_DAY);
+  const [today, setToday] = useState<DriverRouteToday | null>(null);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Sequence of the stop the driver explicitly opened; null = follow next stop.
+  const [selectedStopSeq, setSelectedStopSeq] = useState<number | null>(null);
   // The backend driver id (fixture slug or seeded UUID), resolved by name.
   const driverIdRef = useRef<string | null>(null);
 
@@ -71,11 +91,13 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
       }
       const today = await getDriverRouteToday(driverIdRef.current);
       setVm(toDriverDayVm(today));
+      setToday(today);
       setLive(true);
       setError(null);
     } catch (cause) {
       driverIdRef.current = null;
       setVm(MOCK_DRIVER_DAY);
+      setToday(null);
       setLive(false);
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -92,6 +114,20 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
     void load();
   }, [load]);
 
+  const mapData = useMemo<RouteMapData>(
+    () => (today ? toRouteMapData(today) : DEMO_MAP_DATA),
+    [today],
+  );
+
+  const selectStop = useCallback((seq: number) => setSelectedStopSeq(seq), []);
+
+  // The stop Stop Details renders, derived from one selected sequence — never a
+  // copy of a stop object, so it can't drift from `vm`.
+  const selectedStop = useMemo(
+    () => selectStopFromDay(vm, selectedStopSeq),
+    [vm, selectedStopSeq],
+  );
+
   const value = useMemo<DriverData>(() => {
     const action = async (run: () => Promise<unknown>, stopId?: string) => {
       if (!live || !stopId) return true; // offline demo: keep the flow moving
@@ -105,6 +141,9 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
     };
     return {
       vm,
+      mapData,
+      selectedStop,
+      selectStop,
       live,
       loading,
       error,
@@ -126,7 +165,7 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
         }
       },
     };
-  }, [vm, live, loading, error, refresh, load]);
+  }, [vm, mapData, selectedStop, selectStop, live, loading, error, refresh, load]);
 
   return <DriverDataContext.Provider value={value}>{children}</DriverDataContext.Provider>;
 }

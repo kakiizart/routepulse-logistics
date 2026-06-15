@@ -49,6 +49,8 @@ driver device / simulator
   Reads check Redis first, then the in-process store, then the newest
   `driver_locations` row, then the bundled fixtures — so
   `GET /tracking/drivers/{id}` always answers with the freshest source available.
+  The mobile **Route Map** (`react-native-maps`) polls this endpoint (~7 s while
+  the screen is open) for its live driver marker — see [`docs/maps.md`](maps.md).
 - **Pub/sub fanout**: each API process runs one listener task (started in the
   app lifespan when Redis connects) that subscribes to
   `routepulse:tracking:events` and forwards messages to its local WebSocket

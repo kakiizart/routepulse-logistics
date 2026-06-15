@@ -9,12 +9,19 @@
 import type {
   DayVm,
   DriverDayVm,
-  NextStopVm,
   RiskAlertVm,
-  StopVm,
+  StopDetailVm,
+  StopState,
 } from '../data';
 import { displayPhone } from '../data';
 import type { DriverRouteToday, DriverStopDetail } from './api-client';
+import {
+  DEPOT_COORDINATE,
+  getStopCoordinate,
+  type RouteMapData,
+  type RouteMapStop,
+  type StopMarkerState,
+} from './coordinates';
 
 const EFFICIENCY_BY_ROUTE: Record<string, number> = {
   'ERP-104': 89,
@@ -56,18 +63,34 @@ export function clockTime(iso: string): string {
 const isDone = (stop: DriverStopDetail) =>
   stop.status === 'delivered' || stop.status === 'failed';
 
-function stopState(stop: DriverStopDetail, nextSeq: number | null): StopVm['state'] {
+function stopState(stop: DriverStopDetail, nextSeq: number | null): StopState {
   if (isDone(stop)) return 'done';
   if (stop.sequence === nextSeq) return 'next';
   if (stop.atRisk) return 'risk';
   return 'pending';
 }
 
-function toNextStop(stop: DriverStopDetail): NextStopVm {
+/** Human status for the detail header/badge, distinguishing failed + arrived. */
+function detailStatusLabel(stop: DriverStopDetail, state: StopState): string {
+  if (stop.status === 'failed') return 'Failed';
+  if (stop.status === 'delivered') return 'Delivered';
+  if (stop.status === 'arrived') return 'Arrived';
+  if (state === 'next') return 'Next stop';
+  if (state === 'risk') return 'At risk';
+  return 'Pending';
+}
+
+/** Full Stop Details view model for one API stop. The coordinate is the stop's
+ *  own `customer.location` (server-side), so each stop's marker + Open
+ *  Navigation destination stay paired to the customer the screen displays. */
+function toStopDetail(stop: DriverStopDetail, nextSeq: number | null): StopDetailVm {
+  const state = stopState(stop, nextSeq);
   return {
     shipmentId: stop.shipmentId,
     seq: stop.sequence,
     name: stop.customerName,
+    state,
+    statusLabel: detailStatusLabel(stop, state),
     address: stop.address,
     contactName: stop.contactName ?? undefined,
     contactPhone: displayPhone(stop.contactPhone),
@@ -81,6 +104,7 @@ function toNextStop(stop: DriverStopDetail): NextStopVm {
       stop.specialInstructions ?? stop.deliveryNotes ?? 'No special instructions.',
     accessNote: stop.deliveryNotes ?? undefined,
     deliveredAt: clockTime(stop.completedAtIso ?? stop.etaIso),
+    coordinate: getStopCoordinate(stop) ?? undefined,
   };
 }
 
@@ -95,10 +119,9 @@ function toRiskAlert(stops: DriverStopDetail[]): RiskAlertVm | null {
 }
 
 export function toDriverDayVm(today: DriverRouteToday): DriverDayVm {
-  const stops = [...today.stops].sort((a, b) => a.sequence - b.sequence);
+  const ordered = [...today.stops].sort((a, b) => a.sequence - b.sequence);
   const nextSeq = today.nextStopSequence;
-  const next = stops.find((s) => s.sequence === nextSeq) ?? null;
-  const atRiskCount = stops.filter((s) => s.atRisk && !isDone(s)).length;
+  const atRiskCount = ordered.filter((s) => s.atRisk && !isDone(s)).length;
 
   const day: DayVm = {
     routeId: today.routeId,
@@ -117,19 +140,66 @@ export function toDriverDayVm(today: DriverRouteToday): DriverDayVm {
     stopsAtRisk: atRiskCount,
   };
 
+  const stops = ordered.map((s) => toStopDetail(s, nextSeq));
+
   return {
     driverId: today.driverId,
     driverFirstName: today.driverName.split(' ')[0] ?? today.driverName,
     vehicleLabel: today.truckNumber ?? 'Truck',
     day,
-    nextStop: next ? toNextStop(next) : null,
-    stopSequence: stops.map((s) => ({
-      seq: s.sequence,
-      shipmentId: s.shipmentId,
-      name: s.customerName,
-      state: stopState(s, nextSeq),
-      eta: clockTime(s.etaIso),
-    })),
-    riskAlert: toRiskAlert(stops),
+    stops,
+    nextStop: stops.find((s) => s.state === 'next') ?? null,
+    riskAlert: toRiskAlert(ordered),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Map view model — ordered stops with valid coordinates + callout fields.
+// ---------------------------------------------------------------------------
+
+function mapStopState(stop: DriverStopDetail, nextSeq: number | null): StopMarkerState {
+  if (stop.status === 'failed') return 'failed';
+  if (stop.status === 'delivered') return 'done';
+  if (stop.sequence === nextSeq) return 'next';
+  if (stop.atRisk) return 'risk';
+  return 'pending';
+}
+
+function mapStatusLabel(stop: DriverStopDetail, state: StopMarkerState): string {
+  if (state === 'failed') return 'Failed';
+  if (state === 'done') return 'Delivered';
+  if (stop.status === 'arrived') return 'Arrived';
+  if (state === 'next') return 'Next stop';
+  if (state === 'risk') return 'At risk';
+  return 'Pending';
+}
+
+/** API driver-day → the Driver Route Map model (stops with invalid coords skipped). */
+export function toRouteMapData(today: DriverRouteToday): RouteMapData {
+  const ordered = [...today.stops].sort((a, b) => a.sequence - b.sequence);
+  const nextSeq = today.nextStopSequence;
+  const stops: RouteMapStop[] = [];
+  for (const stop of ordered) {
+    const coordinate = getStopCoordinate(stop);
+    if (coordinate === null) continue; // skip a bad coordinate, keep the rest
+    const state = mapStopState(stop, nextSeq);
+    stops.push({
+      sequence: stop.sequence,
+      coordinate,
+      state,
+      customerName: stop.customerName,
+      address: stop.address,
+      window: `${clockTime(stop.windowStartIso)} – ${clockTime(stop.windowEndIso)}`,
+      eta: clockTime(stop.etaIso),
+      priorityLabel: PRIORITY_LABELS[stop.priority] ?? 'Standard',
+      statusLabel: mapStatusLabel(stop, state),
+    });
+  }
+  return {
+    routeCode: today.routeCode,
+    driverName: today.driverName,
+    truckNumber: today.truckNumber ?? 'Truck',
+    depot: DEPOT_COORDINATE,
+    stops,
   };
 }

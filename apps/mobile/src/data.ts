@@ -16,6 +16,7 @@ import {
   SAMPLE_VEHICLES,
   type Customer,
 } from '@routepulse/shared';
+import { DEPOT_COORDINATE, type LatLng, type RouteMapData } from './lib/coordinates';
 
 function must<T>(value: T | undefined, what: string): T {
   if (!value) throw new Error(`Missing seed data: ${what}`);
@@ -67,32 +68,104 @@ export const DAY = {
   stopsAtRisk: 1,
 } as const;
 
-export interface DriverStop {
+/** Operational status of a stop in the driver's day. */
+export type StopState = 'done' | 'next' | 'pending' | 'risk';
+
+/** Human-readable status label per state (offline demo + Stop Details badge). */
+const DEMO_STATUS_LABELS: Record<StopState, string> = {
+  done: 'Delivered',
+  next: 'Next stop',
+  pending: 'Pending',
+  risk: 'At risk',
+};
+
+/**
+ * One stop of the offline demo day. Identity (name, address, coordinate,
+ * contact) comes from the shared `Customer`; only the day-of operational fields
+ * live here. `DEMO_STOPS` below is the single source of truth for the offline
+ * route — both the Stop Details view models and the Route Map markers derive
+ * from it, so a stop's customer, address, and coordinate can never drift apart
+ * across screens.
+ */
+interface DemoStop {
   seq: number;
   customer: Customer;
-  state: 'done' | 'next' | 'pending' | 'risk';
-  eta?: string;
+  state: StopState;
+  window: string;
+  eta: string;
+  priorityLabel: string;
+  priorityTone: 'danger' | 'info';
+  packageCount: number;
+  totalWeightLb: number;
+  /** Overrides the customer's standing delivery instructions when set. */
+  specialInstructions?: string;
+  accessNote?: string;
+  deliveredAt: string;
 }
 
-export const NEXT_STOP = {
-  seq: 7,
-  customer: customerByName('Bayfront Medical Supply'),
-  window: '11:00 AM – 12:00 PM',
-  eta: '11:18 AM',
-  priorityLabel: 'High Priority',
-  packageCount: 4,
-  totalWeightLb: 86,
-  specialInstructions: 'Use rear loading dock. Ask for the receiving department.',
-  accessNote: 'Loading dock entrance is behind the building.',
-  deliveredAt: '11:22 AM', // proof-of-delivery confirmation state
-} as const;
-
-export const STOP_SEQUENCE: DriverStop[] = [
-  { seq: 6, customer: customerByName('Erie Dental Group'), state: 'done' },
-  { seq: 7, customer: NEXT_STOP.customer, state: 'next', eta: NEXT_STOP.eta },
-  { seq: 8, customer: customerByName('Presque Isle Pharmacy'), state: 'pending' },
-  { seq: 9, customer: customerByName('Lakeview Clinic'), state: 'risk' },
-  { seq: 10, customer: customerByName('Harbor Logistics'), state: 'pending' },
+const DEMO_STOPS: DemoStop[] = [
+  {
+    seq: 6,
+    customer: customerByName('Erie Dental Group'),
+    state: 'done',
+    window: '9:30 AM – 10:30 AM',
+    eta: '9:52 AM',
+    priorityLabel: 'Standard',
+    priorityTone: 'info',
+    packageCount: 2,
+    totalWeightLb: 18,
+    deliveredAt: '9:58 AM',
+  },
+  {
+    seq: 7,
+    customer: customerByName('Bayfront Medical Supply'),
+    state: 'next',
+    window: '11:00 AM – 12:00 PM',
+    eta: '11:18 AM',
+    priorityLabel: 'High Priority',
+    priorityTone: 'danger',
+    packageCount: 4,
+    totalWeightLb: 86,
+    specialInstructions: 'Use rear loading dock. Ask for the receiving department.',
+    accessNote: 'Loading dock entrance is behind the building.',
+    deliveredAt: '11:22 AM',
+  },
+  {
+    seq: 8,
+    customer: customerByName('Presque Isle Pharmacy'),
+    state: 'pending',
+    window: '12:15 PM – 1:15 PM',
+    eta: '12:40 PM',
+    priorityLabel: 'Standard',
+    priorityTone: 'info',
+    packageCount: 3,
+    totalWeightLb: 24,
+    deliveredAt: '12:46 PM',
+  },
+  {
+    seq: 9,
+    customer: customerByName('Lakeview Clinic'),
+    state: 'risk',
+    window: '12:45 PM – 1:30 PM',
+    eta: '1:38 PM',
+    priorityLabel: 'High Priority',
+    priorityTone: 'danger',
+    packageCount: 5,
+    totalWeightLb: 41,
+    deliveredAt: '1:38 PM',
+  },
+  {
+    seq: 10,
+    customer: customerByName('Harbor Logistics'),
+    state: 'pending',
+    window: '1:45 PM – 3:00 PM',
+    eta: '2:10 PM',
+    priorityLabel: 'Standard',
+    priorityTone: 'info',
+    packageCount: 6,
+    totalWeightLb: 120,
+    deliveredAt: '2:14 PM',
+  },
 ];
 
 export const RISK_ALERT = {
@@ -125,14 +198,24 @@ export interface StopVm {
   /** Stop id for driver actions (= shipment id) — absent in offline demo mode. */
   shipmentId?: string;
   name: string;
-  state: DriverStop['state'];
+  state: StopState;
   eta?: string;
 }
 
-export interface NextStopVm {
+/**
+ * Full detail for a single stop — what Stop Details renders and what
+ * Open Navigation drives to. Built for *every* stop (not just the next one), so
+ * any selected stop opens with its own customer, coordinate, and status.
+ */
+export interface StopDetailVm {
+  /** Stop id for driver actions (= shipment id) — absent in offline demo mode. */
   shipmentId?: string;
   seq: number;
   name: string;
+  /** Visual state for the list row + header badge. */
+  state: StopState;
+  /** Human status, e.g. `Delivered`, `Next stop`, `Failed`, `At risk`. */
+  statusLabel: string;
   address: string;
   contactName?: string;
   /** Already display-formatted, e.g. `(814) 555-2350`. */
@@ -147,6 +230,8 @@ export interface NextStopVm {
   accessNote?: string;
   /** Shown on the proof-of-delivery confirmation grid. */
   deliveredAt: string;
+  /** Destination coordinate for the map marker + Open Navigation. */
+  coordinate?: LatLng;
 }
 
 export interface RiskAlertVm {
@@ -159,10 +244,38 @@ export interface DriverDayVm {
   driverFirstName: string;
   vehicleLabel: string;
   day: DayVm;
-  nextStop: NextStopVm | null;
-  stopSequence: StopVm[];
+  /** Full detail for every stop, ordered by sequence — the selection source. */
+  stops: StopDetailVm[];
+  /** The current next stop (state === 'next'), or null when the route is done. */
+  nextStop: StopDetailVm | null;
   riskAlert: RiskAlertVm | null;
 }
+
+/** Build the full Stop Details view model for one demo stop. */
+function toDemoStopDetail(s: DemoStop): StopDetailVm {
+  return {
+    seq: s.seq,
+    name: s.customer.name,
+    state: s.state,
+    statusLabel: DEMO_STATUS_LABELS[s.state],
+    address: shortAddress(s.customer),
+    contactName: s.customer.contactName,
+    contactPhone: displayPhone(s.customer.contactPhone),
+    window: s.window,
+    eta: s.eta,
+    priorityLabel: s.priorityLabel,
+    priorityTone: s.priorityTone,
+    packageCount: s.packageCount,
+    totalWeightLb: s.totalWeightLb,
+    specialInstructions:
+      s.specialInstructions ?? s.customer.deliveryInstructions ?? 'No special instructions.',
+    accessNote: s.accessNote,
+    deliveredAt: s.deliveredAt,
+    coordinate: s.customer.location,
+  };
+}
+
+const DEMO_STOP_DETAILS: StopDetailVm[] = DEMO_STOPS.map(toDemoStopDetail);
 
 /** The locked demo day, as a view model — fallback when the API is unreachable. */
 export const MOCK_DRIVER_DAY: DriverDayVm = {
@@ -170,27 +283,45 @@ export const MOCK_DRIVER_DAY: DriverDayVm = {
   driverFirstName: DRIVER_FIRST_NAME,
   vehicleLabel: VEHICLE.label,
   day: { ...DAY, routeId: undefined },
-  nextStop: {
-    seq: NEXT_STOP.seq,
-    name: NEXT_STOP.customer.name,
-    address: shortAddress(NEXT_STOP.customer),
-    contactName: NEXT_STOP.customer.contactName,
-    contactPhone: displayPhone(NEXT_STOP.customer.contactPhone),
-    window: NEXT_STOP.window,
-    eta: NEXT_STOP.eta,
-    priorityLabel: NEXT_STOP.priorityLabel,
-    priorityTone: 'danger',
-    packageCount: NEXT_STOP.packageCount,
-    totalWeightLb: NEXT_STOP.totalWeightLb,
-    specialInstructions: NEXT_STOP.specialInstructions,
-    accessNote: NEXT_STOP.accessNote,
-    deliveredAt: NEXT_STOP.deliveredAt,
-  },
-  stopSequence: STOP_SEQUENCE.map((s) => ({
-    seq: s.seq,
-    name: s.customer.name,
-    state: s.state,
-    eta: s.eta,
-  })),
+  stops: DEMO_STOP_DETAILS,
+  nextStop: DEMO_STOP_DETAILS.find((s) => s.state === 'next') ?? null,
   riskAlert: RISK_ALERT,
+};
+
+/**
+ * Resolve the stop Stop Details should show: the explicitly selected stop (by
+ * sequence) when one is set and still present, else the current next stop. Pure
+ * so screens and tests share one selection rule, and a stale selection can never
+ * point at a stop that left the route.
+ */
+export function selectStopFromDay(vm: DriverDayVm, seq: number | null): StopDetailVm | null {
+  if (seq !== null) {
+    const selected = vm.stops.find((s) => s.seq === seq);
+    if (selected) return selected;
+  }
+  return vm.nextStop;
+}
+
+// ---------------------------------------------------------------------------
+// Demo map data — the offline fallback for the Driver Route Map. Real Erie
+// customer coordinates from the shared sample set + the depot, so the map stays
+// meaningful without the backend.
+// ---------------------------------------------------------------------------
+
+export const DEMO_MAP_DATA: RouteMapData = {
+  routeCode: ROUTE.code,
+  driverName: DRIVER.fullName,
+  truckNumber: VEHICLE.label,
+  depot: DEPOT_COORDINATE,
+  stops: DEMO_STOPS.map((s) => ({
+    sequence: s.seq,
+    coordinate: s.customer.location,
+    state: s.state,
+    customerName: s.customer.name,
+    address: shortAddress(s.customer),
+    window: s.window,
+    eta: s.eta,
+    priorityLabel: s.priorityLabel,
+    statusLabel: DEMO_STATUS_LABELS[s.state],
+  })),
 };

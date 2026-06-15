@@ -1,22 +1,42 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import { ActionButton } from '../components/ActionButton';
 import { Card } from '../components/Card';
 import { DeliveryDetailsCard } from '../components/DeliveryDetailsCard';
 import { DeliveryNotesCard } from '../components/DeliveryNotesCard';
 import { DriverHeader } from '../components/DriverHeader';
 import { Icon } from '../components/Icon';
-import { MapPreview } from '../components/MapPreview';
+import { StopMapPreview } from '../components/maps/StopMapPreview';
 import { MobileAppShell } from '../components/MobileAppShell';
+import type { BadgeTone } from '../components/StatusBadge';
+import type { StopDetailVm } from '../data';
+import { buildNavigationUrl, getDriverCoordinate, isValidCoordinate } from '../lib/coordinates';
 import { useDriverData } from '../lib/driver-data';
+import { useDriverLocation } from '../lib/use-driver-location';
 import { useNavigation } from '../navigation';
 import { colors, radius } from '../theme';
 
+/** Header-badge tone for a stop's status (the next stop keeps the info dot). */
+function statusTone(stop: StopDetailVm): BadgeTone {
+  switch (stop.state) {
+    case 'done':
+      return stop.statusLabel === 'Failed' ? 'danger' : 'success';
+    case 'risk':
+      return 'warning';
+    case 'next':
+      return 'info';
+    default:
+      return 'neutral';
+  }
+}
+
 export function StopDetailsScreen() {
   const { navigate } = useNavigation();
-  const { vm, arrive, fail, delay } = useDriverData();
+  const { vm, live, arrive, fail, delay, selectedStop } = useDriverData();
   const [busy, setBusy] = useState(false);
-  const stop = vm.nextStop;
+  // Latest backend location for the preview's driver marker (one fetch, no poll).
+  const { location: driverLocation } = useDriverLocation(live ? vm.driverId : undefined);
+  const stop = selectedStop;
 
   if (!stop) {
     return (
@@ -30,6 +50,30 @@ export function StopDetailsScreen() {
       </MobileAppShell>
     );
   }
+
+  const destination = stop.coordinate ?? null;
+  const driverCoordinate = getDriverCoordinate(driverLocation);
+  const coordinateLabel = destination
+    ? `${destination.latitude.toFixed(5)}, ${destination.longitude.toFixed(5)}`
+    : 'Unavailable';
+  // Completed stops open read-only — details still show; status actions disable.
+  const readOnly = stop.state === 'done';
+  const headerBadge =
+    stop.state === 'next'
+      ? { tone: 'info' as const, label: 'Next Stop', dot: true }
+      : { tone: statusTone(stop), label: stop.statusLabel };
+
+  const openNavigation = async () => {
+    if (destination === null || !isValidCoordinate(destination)) {
+      Alert.alert('Navigation unavailable', 'This stop has no map coordinates yet.');
+      return;
+    }
+    try {
+      await Linking.openURL(buildNavigationUrl(destination));
+    } catch {
+      Alert.alert('Could not open maps', 'No maps app is available for directions.');
+    }
+  };
 
   const runAction = async (
     action: () => Promise<boolean>,
@@ -52,7 +96,7 @@ export function StopDetailsScreen() {
         <DriverHeader
           title="Stop Details"
           subtitle={`Stop ${stop.seq} of ${vm.day.stopsTotal}`}
-          badge={{ tone: 'info', label: 'Next Stop', dot: true }}
+          badge={headerBadge}
           onBack={() => navigate('home')}
         />
       }
@@ -81,6 +125,7 @@ export function StopDetailsScreen() {
       <DeliveryDetailsCard
         title="Delivery Details"
         rows={[
+          { label: 'Status', value: stop.statusLabel },
           { label: 'Delivery Window', value: stop.window },
           { label: 'ETA', value: stop.eta },
           { label: 'Package Count', value: String(stop.packageCount) },
@@ -95,6 +140,7 @@ export function StopDetailsScreen() {
           },
           { label: 'Route ID', value: vm.day.routeCode },
           { label: 'Truck', value: vm.vehicleLabel },
+          { label: 'Coordinates', value: coordinateLabel },
         ]}
       />
 
@@ -110,7 +156,12 @@ export function StopDetailsScreen() {
         ) : null}
       </View>
 
-      <MapPreview onOpenNavigation={() => navigate('routeMap')} />
+      <StopMapPreview
+        destination={destination}
+        driver={driverCoordinate}
+        destinationLabel={stop.name}
+        onOpenNavigation={openNavigation}
+      />
 
       {/* Status actions — Arrived is the active state at this point in the flow. */}
       <View style={styles.actionGrid}>
@@ -119,7 +170,7 @@ export function StopDetailsScreen() {
             label="Arrived"
             icon="mapPin"
             variant="primary"
-            disabled={busy}
+            disabled={busy || readOnly}
             onPress={() =>
               runAction(() => arrive(stop.shipmentId), 'Could not mark the stop as arrived.')
             }
@@ -128,7 +179,7 @@ export function StopDetailsScreen() {
             label="Delivered"
             icon="checkCircle"
             variant="ghost"
-            disabled={busy}
+            disabled={busy || readOnly}
             onPress={() => navigate('proofOfDelivery')}
             accessibilityHint="Opens proof of delivery"
           />
@@ -138,7 +189,7 @@ export function StopDetailsScreen() {
             label="Failed Attempt"
             icon="xCircle"
             variant="ghost"
-            disabled={busy}
+            disabled={busy || readOnly}
             onPress={() =>
               runAction(
                 () => fail(stop.shipmentId),
@@ -151,7 +202,7 @@ export function StopDetailsScreen() {
             label="Report Delay"
             icon="clock"
             variant="ghost"
-            disabled={busy}
+            disabled={busy || readOnly}
             onPress={() =>
               runAction(
                 () => delay(stop.shipmentId, 'Driver reported a delay at the stop.', 10),
