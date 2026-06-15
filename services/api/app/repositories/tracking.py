@@ -1,5 +1,7 @@
 """Driver-location persistence: Postgres cold store + Redis latest-ping cache."""
 
+from typing import Any
+
 import asyncpg
 
 from app.db.postgres import postgres
@@ -11,6 +13,13 @@ from app.schemas import DriverLocation, LatLng
 # driver who went offline yesterday does not linger on the live map.
 LATEST_LOCATION_KEY = "routepulse:drivers:{driver_id}:latest_location"
 LATEST_LOCATION_TTL_SECONDS = 6 * 60 * 60
+
+_INSERT_LOCATION = """
+insert into driver_locations
+  (driver_id, route_id, latitude, longitude, heading_deg, speed_mph,
+   battery_pct, recorded_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8)
+"""
 
 _SELECT_LATEST = """
 select distinct on (driver_id)
@@ -61,19 +70,17 @@ async def latest_for_driver(driver_id: str) -> DriverLocation | None:
     return _to_location(rows[0]) if rows else None
 
 
-async def insert_location(ping: DriverLocation) -> None:
-    """Append a ping to the cold store (DB mode only; ids must be UUIDs)."""
+def _insert_params(ping: DriverLocation) -> tuple[Any, ...] | None:
+    """Bind one ping to INSERT params, or None if its id is not a UUID.
+
+    Fixture-mode ids (slugs) never reach Postgres, so they map to None and are
+    silently skipped by the cold store.
+    """
     driver_key = parse_uuid(ping.driver_id)
     if driver_key is None:
-        return
+        return None
     route_key = parse_uuid(ping.route_id) if ping.route_id is not None else None
-    await postgres.execute(
-        """
-        insert into driver_locations
-          (driver_id, route_id, latitude, longitude, heading_deg, speed_mph,
-           battery_pct, recorded_at)
-        values ($1, $2, $3, $4, $5, $6, $7, $8)
-        """,
+    return (
         driver_key,
         route_key,
         ping.location.latitude,
@@ -83,6 +90,28 @@ async def insert_location(ping: DriverLocation) -> None:
         ping.battery_pct,
         ping.recorded_at,
     )
+
+
+async def insert_location(ping: DriverLocation) -> None:
+    """Append a single ping to the cold store (DB mode only; ids must be UUIDs)."""
+    params = _insert_params(ping)
+    if params is None:
+        return
+    await postgres.execute(_INSERT_LOCATION, *params)
+
+
+async def insert_locations_batch(pings: list[DriverLocation]) -> int:
+    """Append many pings in one transaction; returns the number of rows written.
+
+    The GPS history worker calls this with a drained queue batch so a burst of
+    pings costs one commit instead of one per ping. Non-UUID (fixture) ids are
+    skipped.
+    """
+    rows = [params for ping in pings if (params := _insert_params(ping)) is not None]
+    if not rows:
+        return 0
+    await postgres.executemany(_INSERT_LOCATION, rows)
+    return len(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +125,22 @@ async def cache_latest(ping: DriverLocation) -> None:
         ping.model_dump_json(by_alias=True),
         ex=LATEST_LOCATION_TTL_SECONDS,
     )
+
+
+async def cache_and_publish(ping: DriverLocation, channel: str, event_json: str) -> None:
+    """Update the latest-location cache and fan out the event in one round trip.
+
+    Pipelining the SET and PUBLISH together halves the Redis round trips on the
+    ingest hot path versus issuing them sequentially.
+    """
+    pipe = redis_client.client.pipeline(transaction=False)
+    pipe.set(
+        LATEST_LOCATION_KEY.format(driver_id=ping.driver_id),
+        ping.model_dump_json(by_alias=True),
+        ex=LATEST_LOCATION_TTL_SECONDS,
+    )
+    pipe.publish(channel, event_json)
+    await pipe.execute()
 
 
 async def cached_latest(driver_id: str) -> DriverLocation | None:

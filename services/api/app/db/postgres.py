@@ -7,6 +7,7 @@ seed-style fixture data — it never crashes on a missing database.
 
 import asyncio
 import logging
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 import asyncpg
@@ -34,10 +35,18 @@ class PostgresPool:
         settings = get_settings()
         try:
             self._pool = await asyncio.wait_for(
-                asyncpg.create_pool(settings.database_url, min_size=1, max_size=10),
+                asyncpg.create_pool(
+                    settings.database_url,
+                    min_size=settings.db_pool_min_size,
+                    max_size=settings.db_pool_max_size,
+                ),
                 timeout=settings.connect_timeout_seconds,
             )
-            logger.info("Postgres connected.")
+            logger.info(
+                "Postgres connected (pool %d–%d).",
+                settings.db_pool_min_size,
+                settings.db_pool_max_size,
+            )
             return True
         except Exception as exc:  # noqa: BLE001 — degrade to fixtures on any failure
             self._pool = None
@@ -59,6 +68,15 @@ class PostgresPool:
     async def execute(self, query: str, *args: Any) -> str:
         status: str = await self.pool.execute(query, *args)
         return status
+
+    async def executemany(self, query: str, args: Iterable[Sequence[Any]]) -> None:
+        """Run one statement over many parameter sets in a single transaction.
+
+        Used by the GPS history writer to persist a whole batch of pings with
+        one commit instead of one transaction per row.
+        """
+        async with self.pool.acquire() as conn, conn.transaction():
+            await conn.executemany(query, args)
 
     async def ping(self) -> bool:
         if self._pool is None:

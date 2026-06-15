@@ -24,6 +24,8 @@
     "load:shipments": "k6 run tests/load/k6/shipment-import-load.test.js",
     "load:optimization": "k6 run tests/load/k6/optimization-load.test.js",
     "load:gps": "k6 run tests/load/k6/gps-ingest.test.js",
+    "load:gps:capacity": "k6 run -e PROFILE=capacity tests/load/k6/gps-ingest.test.js",
+    "load:gps:stress": "k6 run -e PROFILE=stress tests/load/k6/gps-ingest.test.js",
     "load:websocket": "k6 run tests/load/k6/websocket-live-tracking.test.js",
     "load:analytics": "k6 run tests/load/k6/analytics-load.test.js",
     "load:all": "pnpm load:smoke && pnpm load:api && pnpm load:shipments && pnpm load:optimization && pnpm load:gps && pnpm load:websocket && pnpm load:analytics"

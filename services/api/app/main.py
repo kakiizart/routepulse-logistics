@@ -15,19 +15,22 @@ from app.db.postgres import postgres
 from app.db.redis import redis_client
 from app.routers import api_router, health
 from app.websocket import run_tracking_listener
+from app.workers.location_history import location_writer
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     settings = get_settings()
-    if settings.database_enabled:
-        await postgres.connect()
+    if settings.database_enabled and await postgres.connect():
+        # Drain GPS history inserts off the request path (one writer per process).
+        location_writer.start()
     listener: asyncio.Task[None] | None = None
     if settings.redis_enabled and await redis_client.connect():
         # Bridge Redis pub/sub tracking events to this process's WebSockets.
         listener = asyncio.create_task(run_tracking_listener())
     yield
+    await location_writer.stop()  # flush queued history before the pool closes
     if listener is not None:
         listener.cancel()
         with contextlib.suppress(asyncio.CancelledError):

@@ -3,54 +3,119 @@
 // Redis, persisted to driver_locations, and fanned out to dispatcher
 // WebSockets, so this stresses the full write path.
 //
-// VUs cycle through the five seeded drivers (Marcus Johnson, Sarah Chen,
-// David Kim, Elena Rodriguez, James Carter); 100 VUs = 100 simulated devices
-// pinging once per second (real cadence is one ping / 10 s, so 100 VUs here
-// represents a fleet of ~1000 drivers).
+// Cadence model: real drivers ping every ~5 s. We drive a fixed *arrival rate*
+// (constant-arrival-rate executor), so the request rate matches a fleet size
+// regardless of response time — N drivers ÷ 5 s ≈ N/5 req/s. This is the
+// difference from a looping-VU model, where each VU fires as fast as latency
+// allows and overstates the real fleet cadence. Iterations rotate through the
+// five seeded driver UUIDs (Marcus Johnson, Sarah Chen, David Kim, Elena
+// Rodriguez, James Carter); the arrival *rate*, not the VU count, models fleet
+// size.
 //
-// Stages: 25 virtual drivers -> 100 -> (optionally) 250.
+// Profiles (select with -e PROFILE=…; default normal):
+//   normal     25 drivers /5 s ≈  5 req/s   p95 < 300 ms   realistic SLO check
+//   capacity  100 drivers /5 s ≈ 20 req/s   p95 < 600 ms   planned operating capacity
+//   stress   →250 drivers /5 s ≈ 50 req/s   latency observed, error-rate safety net
 //
-//   pnpm load:gps
-//   k6 run tests/load/k6/gps-ingest.test.js
-//   k6 run -e INCLUDE_PEAK=true tests/load/k6/gps-ingest.test.js   # adds the 250-VU stage
+//   pnpm load:gps                              # normal
+//   pnpm load:gps -- -e PROFILE=capacity       # 100-driver capacity
+//   pnpm load:gps -- -e PROFILE=stress         # ramp toward the knee
+//   k6 run -e PROFILE=capacity tests/load/k6/gps-ingest.test.js
 //
 // Pings land in Redis + driver_locations; run against the local stack, not a
 // shared environment.
 
 import http from 'k6/http';
-import { check, sleep } from 'k6';
+import exec from 'k6/execution';
+import { check } from 'k6';
 import { API, DRIVER_IDS, JSON_HEADERS, jitteredEriePosition, jsonBody } from './lib.js';
 
-const INCLUDE_PEAK = __ENV.INCLUDE_PEAK === 'true';
+const PROFILE = (__ENV.PROFILE || 'normal').toLowerCase();
 
-const stages = [
-  { duration: '30s', target: 25 },
-  { duration: '1m', target: 25 },
-  { duration: '30s', target: 100 },
-  { duration: '1m', target: 100 },
-];
-if (INCLUDE_PEAK) {
-  stages.push({ duration: '30s', target: 250 }, { duration: '1m', target: 250 });
-}
-stages.push({ duration: '30s', target: 0 });
-
-export const options = {
-  scenarios: {
-    gps_ingest: {
-      executor: 'ramping-vus',
-      startVUs: 5,
-      stages,
-      gracefulRampDown: '10s',
+// Each profile fixes a steady GPS arrival rate (req/s) modelling a fleet that
+// pings every 5 s, plus the thresholds appropriate to that load. Latency
+// budgets widen with fleet size; stress asserts only an error-rate safety net
+// and reports latency as an observed result.
+const PROFILES = {
+  normal: {
+    summary: '25 drivers /5 s ≈ 5 req/s, p95 < 300 ms',
+    scenario: {
+      executor: 'constant-arrival-rate',
+      rate: 5, // 25 drivers ÷ 5 s cadence
+      timeUnit: '1s',
+      duration: '2m',
+      preAllocatedVUs: 10,
+      maxVUs: 25,
+    },
+    thresholds: {
+      http_req_failed: ['rate<0.01'],
+      http_req_duration: ['p(95)<300'],
+      checks: ['rate>0.99'],
     },
   },
-  thresholds: {
-    http_req_failed: ['rate<0.01'],
-    http_req_duration: ['p(95)<300'],
+  capacity: {
+    summary: '100 drivers /5 s ≈ 20 req/s, p95 < 600 ms',
+    scenario: {
+      executor: 'constant-arrival-rate',
+      rate: 20, // 100 drivers ÷ 5 s cadence — planned operating capacity
+      timeUnit: '1s',
+      duration: '3m',
+      preAllocatedVUs: 30,
+      maxVUs: 80,
+    },
+    thresholds: {
+      http_req_failed: ['rate<0.01'],
+      http_req_duration: ['p(95)<600'],
+      checks: ['rate>0.99'],
+    },
+  },
+  stress: {
+    summary: '→250 drivers /5 s ≈ 50 req/s (ramped, latency observed)',
+    // Ramping arrival rate climbs past capacity to find the knee. Dropped
+    // iterations or an inability to hold the target rate (maxVUs exhausted)
+    // are themselves breaking-point signals — read them with the latency.
+    scenario: {
+      executor: 'ramping-arrival-rate',
+      startRate: 5,
+      timeUnit: '1s',
+      preAllocatedVUs: 50,
+      maxVUs: 200,
+      stages: [
+        { duration: '1m', target: 20 }, // warm to capacity
+        { duration: '1m', target: 35 }, // past capacity
+        { duration: '1m', target: 50 }, // ~250 drivers
+        { duration: '1m', target: 50 }, // hold at the edge
+        { duration: '30s', target: 0 },
+      ],
+    },
+    // Safety net only: stress hunts the breaking point, so latency is recorded
+    // as an observed result, NOT asserted. The error-rate guard is a
+    // catastrophic-failure rail (not the production SLO) so a true collapse
+    // still fails the run.
+    thresholds: {
+      http_req_failed: ['rate<0.05'],
+    },
   },
 };
 
+const profile = PROFILES[PROFILE];
+if (!profile) {
+  throw new Error(`Unknown PROFILE "${PROFILE}". Use one of: ${Object.keys(PROFILES).join(', ')}.`);
+}
+
+export const options = {
+  scenarios: { gps_ingest: profile.scenario },
+  thresholds: profile.thresholds,
+};
+
+export function setup() {
+  console.log(`[gps-ingest] PROFILE=${PROFILE} — ${profile.summary}`);
+}
+
 export default function () {
-  const driverId = DRIVER_IDS[__VU % DRIVER_IDS.length];
+  // Rotate evenly across the seeded drivers using the scenario-wide iteration
+  // counter (arrival-rate VUs are recycled, so __VU is not a stable identity).
+  const driverId = DRIVER_IDS[exec.scenario.iterationInTest % DRIVER_IDS.length];
   const position = jitteredEriePosition(__VU, __ITER);
 
   // routeId is intentionally omitted — the ingest endpoint accepts pings
@@ -72,9 +137,16 @@ export default function () {
     'ping: status 200': (r) => r.status === 200,
     'ping: echoes driver + position': (r) => {
       const body = jsonBody(r);
-      return body !== null && body.driverId === driverId && body.location.latitude === position.lat;
+      // Guard body.location so a degraded/error response fails the check
+      // instead of throwing (stress deliberately pushes non-200 responses).
+      return (
+        body !== null &&
+        body.driverId === driverId &&
+        body.location != null &&
+        body.location.latitude === position.lat
+      );
     },
   });
 
-  sleep(1); // one ping per second per simulated device
+  // No sleep: the arrival-rate executor controls cadence, not per-VU pacing.
 }

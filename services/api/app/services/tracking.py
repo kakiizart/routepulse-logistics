@@ -9,8 +9,14 @@ Data paths, in degradation order:
   test suite) stays live without Docker; WS events broadcast in-process.
 """
 
+import json
+import logging
 from datetime import datetime
+from typing import NamedTuple
 
+from app.core import perf
+from app.core.config import get_settings
+from app.core.ttl_cache import TTLCache
 from app.db.fixtures import SAMPLE_DRIVER_LOCATIONS
 from app.db.postgres import postgres
 from app.db.redis import redis_client
@@ -29,7 +35,10 @@ from app.schemas import (
 from app.services import drivers as drivers_service
 from app.services import routes as routes_service
 from app.services import vehicles as vehicles_service
-from app.websocket import publish_tracking_event
+from app.websocket import TRACKING_CHANNEL, manager
+from app.workers.location_history import location_writer
+
+logger = logging.getLogger(__name__)
 
 # Demo risk presentation by route code — mirrors the locked dispatcher screens.
 # A real risk engine (ETA vs window projection) replaces this in a later phase.
@@ -43,6 +52,25 @@ _DEFAULT_RISK = "on_time"
 
 # Latest ping per driver when Redis is down (also seeded lazily from fixtures).
 _LOCAL_LATEST: dict[str, DriverLocation] = {}
+
+# Hot-path caches. Driver/route existence is validated through a short TTL cache
+# so steady pings from the same fleet skip the roster queries; WS-event
+# enrichment (route code + truck number) is built from one cached fleet snapshot
+# rather than re-queried per ping.
+_settings = get_settings()
+_driver_cache: TTLCache[str, Driver | None] = TTLCache(_settings.gps_validation_cache_ttl_seconds)
+_route_cache: TTLCache[str, Route | None] = TTLCache(_settings.gps_validation_cache_ttl_seconds)
+
+
+class _Enrichment(NamedTuple):
+    route: Route | None
+    truck_number: str | None
+
+
+_ENRICHMENT_KEY = "fleet"
+_enrichment_cache: TTLCache[str, dict[str, _Enrichment]] = TTLCache(
+    _settings.gps_fleet_context_ttl_seconds
+)
 
 
 class DriverNotFoundError(Exception):
@@ -129,17 +157,60 @@ async def fleet_status() -> list[FleetDriverStatus]:
 # ---------------------------------------------------------------------------
 
 
-async def post_location(driver_id: str, update: LocationUpdateRequest) -> DriverLocation:
-    """Validate, store (Redis + Postgres), and fan out one GPS ping."""
-    driver = await drivers_service.get_driver(driver_id)
-    if driver is None:
-        raise DriverNotFoundError(f"Driver {driver_id} not found.")
+async def _validate_driver(driver_id: str) -> Driver | None:
+    """Driver existence via the TTL cache (one roster query per TTL window)."""
+    return await _driver_cache.get_or_load(driver_id, lambda: drivers_service.get_driver(driver_id))
 
-    route: Route | None = None
-    if update.route_id is not None:
-        route = await routes_service.get_route(update.route_id)
-        if route is None:
-            raise RouteNotFoundError(f"Route {update.route_id} not found.")
+
+async def _validate_route(route_id: str) -> Route | None:
+    """Route existence via the TTL cache."""
+    return await _route_cache.get_or_load(route_id, lambda: routes_service.get_route(route_id))
+
+
+async def _load_enrichment_map() -> dict[str, _Enrichment]:
+    """One fleet snapshot → per-driver (assigned route, truck number)."""
+    drivers, vehicles, routes = await _fleet_context()
+    vehicles_by_id = {v.id: v for v in vehicles}
+    routes_by_driver = _routes_by_driver(routes)
+    table: dict[str, _Enrichment] = {}
+    for driver in drivers:
+        vehicle = vehicles_by_id.get(driver.vehicle_id) if driver.vehicle_id else None
+        table[driver.id] = _Enrichment(
+            route=routes_by_driver.get(driver.id),
+            truck_number=vehicle.label if vehicle else None,
+        )
+    return table
+
+
+async def _enrichment_for(driver: Driver) -> _Enrichment:
+    table = await _enrichment_cache.get_or_load(_ENRICHMENT_KEY, _load_enrichment_map)
+    return table.get(driver.id, _Enrichment(route=None, truck_number=None))
+
+
+def reset_hot_path_caches() -> None:
+    """Drop the validation + enrichment caches (tests / diagnostics)."""
+    _driver_cache.clear()
+    _route_cache.clear()
+    _enrichment_cache.clear()
+
+
+async def post_location(driver_id: str, update: LocationUpdateRequest) -> DriverLocation:
+    """Validate, cache + fan out, and enqueue one GPS ping for async persistence.
+
+    The synchronous path is intentionally thin: cached validation, an in-memory
+    latest write, one pipelined Redis round trip (cache + publish), and a
+    non-blocking enqueue. The Postgres history insert is handled off the request
+    thread by the batch writer, so the request never waits on the database.
+    """
+    with perf.stage("validate"):
+        driver = await _validate_driver(driver_id)
+        if driver is None:
+            raise DriverNotFoundError(f"Driver {driver_id} not found.")
+        route: Route | None = None
+        if update.route_id is not None:
+            route = await _validate_route(update.route_id)
+            if route is None:
+                raise RouteNotFoundError(f"Route {update.route_id} not found.")
 
     ping = DriverLocation(
         driver_id=driver.id,
@@ -150,39 +221,61 @@ async def post_location(driver_id: str, update: LocationUpdateRequest) -> Driver
         battery_pct=update.battery_pct,
         recorded_at=update.recorded_at or datetime.now(tz=EASTERN),
     )
-
     _LOCAL_LATEST[driver.id] = ping
-    if redis_client.available:
-        await tracking_repo.cache_latest(ping)
-    if postgres.available:
-        await tracking_repo.insert_location(ping)
 
     event = await build_location_event(driver, ping, route)
-    await publish_tracking_event(event.model_dump(mode="json", by_alias=True))
+    await _cache_and_fan_out(ping, event)
+
+    if postgres.available:
+        with perf.stage("enqueue"):
+            location_writer.enqueue(ping)
+
     return ping
+
+
+async def _cache_and_fan_out(ping: DriverLocation, event: DriverLocationEvent) -> None:
+    """Update Redis latest state and deliver the event to dispatchers.
+
+    Redis mode pipelines the cache write and publish into one round trip; the
+    pub/sub listener fans out to each process's sockets. Without Redis we keep
+    the in-process fallback (latest already in `_LOCAL_LATEST`) and broadcast
+    directly to locally connected dispatchers.
+    """
+    payload = event.model_dump(mode="json", by_alias=True)
+    if redis_client.available:
+        with perf.stage("redis_cache_publish"):
+            try:
+                await tracking_repo.cache_and_publish(ping, TRACKING_CHANNEL, json.dumps(payload))
+                return
+            except Exception:  # noqa: BLE001 — degrade to local fanout
+                logger.warning("Redis cache+publish failed — broadcasting locally.")
+    with perf.stage("local_broadcast"):
+        await manager.broadcast_json(payload)
 
 
 async def build_location_event(
     driver: Driver, ping: DriverLocation, route: Route | None
 ) -> DriverLocationEvent:
-    """The `driver_location_updated` payload dispatcher sockets receive."""
-    if route is None:
-        _, _, routes = await _fleet_context()
-        route = _routes_by_driver(routes).get(driver.id)
-    vehicle: Vehicle | None = None
-    if driver.vehicle_id is not None:
-        vehicle = await vehicles_service.get_vehicle(driver.vehicle_id)
+    """The `driver_location_updated` payload dispatcher sockets receive.
+
+    Enrichment (assigned route, truck number) comes from a TTL-cached fleet
+    snapshot, so building an event costs no per-ping database queries. A
+    validated `route` (the ping carried a routeId) wins over the cached
+    assignment for the route code shown.
+    """
+    enrichment = await _enrichment_for(driver)
+    effective_route = route if route is not None else enrichment.route
     return DriverLocationEvent(
         driver_id=driver.id,
         driver_name=driver.full_name,
-        route_id=ping.route_id or (route.id if route else None),
-        route_code=route.code if route else None,
-        truck_number=vehicle.label if vehicle else None,
+        route_id=ping.route_id or (effective_route.id if effective_route else None),
+        route_code=effective_route.code if effective_route else None,
+        truck_number=enrichment.truck_number,
         lat=ping.location.latitude,
         lng=ping.location.longitude,
         speed=ping.speed_mph,
         heading=ping.heading_deg,
-        risk_level=_risk_for(route),
+        risk_level=_risk_for(effective_route),
         recorded_at=ping.recorded_at,
     )
 
