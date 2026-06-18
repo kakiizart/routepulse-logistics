@@ -1,130 +1,186 @@
 # RoutePulse Logistics
 
-> Portfolio-grade last-mile logistics intelligence suite — dispatcher web app, driver mobile app,
-> FastAPI backend, Google OR-Tools optimization, live tracking. Built around realistic
-> Erie, Pennsylvania sample data.
+A production-structured last-mile logistics platform built as a portfolio project — three surfaces, one FastAPI backend, full multi-tenant auth and RLS, real-world Erie PA demo data.
 
-This is **not** a toy CRUD app. The codebase is structured around the 14 production layers
-(frontend, backend, database, auth, hosting, cloud, CI/CD, security, rate limiting, caching,
-load balancing, observability, availability, performance) so every architectural decision can
-be narrated in a portfolio case study. See [`docs/case-study.md`](docs/case-study.md).
+```
+Dispatcher Web (Next.js 15)   Customer/Driver Mobile (Expo RN)
+         │                               │
+         └──────────────┬────────────────┘
+                        │ HTTPS / WSS
+                 ┌──────▼───────┐
+                 │  FastAPI API  │  JWT auth · RBAC · org isolation
+                 └──────┬───────┘
+              ┌─────────┴──────────┐
+       ┌──────▼──────┐      ┌──────▼──────┐
+       │  PostgreSQL  │      │    Redis    │
+       │  + RLS (5    │      │  pub/sub ·  │
+       │  migrations) │      │  job queue  │
+       └─────────────┘      └─────────────┘
+```
 
-## Status
+## What's built
 
-**Phase 0 — Foundation only.** The monorepo, infrastructure, and placeholder apps boot. No
-business logic, no real database schema, no optimization yet. See the phase plan in
-[`docs/architecture.md`](docs/architecture.md).
+| Surface | Stack | Key features |
+|---|---|---|
+| **Dispatcher web** | Next.js 15 App Router · TypeScript · Tailwind v4 | Dashboard KPIs, live fleet tracking (WebSocket + Mapbox), route optimization trigger, shipment import, analytics |
+| **Driver/customer mobile** | Expo SDK 54 · React Native 0.81 · TypeScript | Today's route, stop actions, proof of delivery, native maps (Apple Maps / Google Maps), GPS ping |
+| **Backend API** | FastAPI · Python 3.11 · asyncpg · SQLAlchemy | REST + WebSocket, JWT/RBAC auth, OR-Tools VRP optimizer, structured logging, health probes |
+| **Database** | PostgreSQL 16 via Supabase | 5 migrations, RLS on every tenant table, pg_dump backup script |
+| **Infra** | Docker Compose · Redis 7 | Local dev parity — one `docker compose up` starts the full stack |
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend (web) | Next.js 15, TypeScript, Tailwind CSS v4, Supabase SSR |
+| Frontend (mobile) | Expo SDK 54, React Native 0.81, expo-secure-store, react-native-maps |
+| Backend | FastAPI, Python 3.11, Pydantic v2, SQLAlchemy 2.x, asyncpg |
+| Auth | Supabase Auth (HS256 JWTs), FastAPI `Principal` dependency, RBAC |
+| Database | PostgreSQL 16, Row-Level Security, Redis 7 |
+| Optimization | Google OR-Tools CVRPTW solver |
+| Maps | Mapbox GL JS (web), react-native-maps / Apple Maps (mobile) |
+| Dev tooling | pnpm workspaces, Turborepo, Docker Compose, ruff, mypy, pytest, k6 |
 
 ## Repository layout
 
 ```
 routepulse-logistics/
 ├── apps/
-│   ├── web/             # Next.js + TypeScript + Tailwind — dispatcher dashboard
-│   └── mobile/          # Expo + React Native + TypeScript — driver app
+│   ├── web/              # Next.js dispatcher dashboard  →  apps/web/README.md
+│   └── mobile/           # Expo driver/customer app     →  apps/mobile/README.md
 ├── services/
-│   └── api/             # FastAPI + Python — backend API
+│   └── api/              # FastAPI backend               →  services/api/README.md
 ├── packages/
-│   └── shared/          # Shared TypeScript types & constants (web + mobile)
-├── infra/               # Docker Compose for Postgres + Redis (local dev)
-├── supabase/            # Migrations, seed data, RLS policies (used later)
+│   └── shared/           # Shared TS types + constants
+├── supabase/
+│   ├── migrations/       # 0001 schema → 0005 RLS
+│   └── seed.sql          # Erie PA demo data (~50 drivers, ~7 500 shipments)
+├── infra/
+│   └── docker-compose.yml  # postgres + redis + api
 ├── tests/
-│   └── load/k6/         # k6 performance & capacity tests
-├── docs/                # Architecture, API, DB, optimization, perf, deploy, case-study
-├── .github/workflows/   # CI placeholders
-├── package.json         # Root scripts (turbo)
-├── pnpm-workspace.yaml  # JS workspaces (apps/* and packages/*)
-└── turbo.json           # Turborepo task pipeline
+│   └── load/k6/          # k6 smoke / capacity / WebSocket scenarios
+├── docs/                 # Architecture, API, DB, case study, deployment
+├── pnpm-workspace.yaml
+└── turbo.json
 ```
 
-## Prerequisites
+## Quickstart
 
-| Tool            | Version   | Notes                                 |
-| --------------- | --------- | ------------------------------------- |
-| Node.js         | `>= 22`   | Use `nvm use` (see `.nvmrc`).         |
-| pnpm            | `>= 9`    | `npm i -g pnpm` or `corepack enable`. |
-| Python          | `>= 3.11` | For `services/api`.                   |
-| Docker          | `>= 24`   | For Postgres + Redis via Compose.     |
-| (later) Expo Go | latest    | To run the mobile app on a device.    |
+### Prerequisites
 
-## Local dev — quickstart
+| Tool | Version |
+|---|---|
+| Node.js | ≥ 22 |
+| pnpm | ≥ 9 (`npm i -g pnpm`) |
+| Python | ≥ 3.11 |
+| Docker | ≥ 24 |
+
+### 1 — Environment files
 
 ```bash
-# 1. Install JS workspace deps
-pnpm install
-
-# 2. Start Postgres + Redis
-pnpm infra:up
-
-# 3. Start the FastAPI backend (in a separate terminal)
-cd services/api
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1     # PowerShell on Windows
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-
-# 4. Start the Next.js dispatcher web app (separate terminal)
-pnpm --filter @routepulse/web dev
-
-# 5. Start the Expo driver app (separate terminal)
-pnpm --filter @routepulse/mobile start
+cp infra/.env.example         infra/.env
+cp services/api/.env.example  services/api/.env
+cp apps/web/.env.example      apps/web/.env.local
+cp apps/mobile/.env.example   apps/mobile/.env.local
 ```
 
-Verify the backend is up:
+Key variables:
+
+| File | Variable | Default | Notes |
+|---|---|---|---|
+| `services/api/.env` | `AUTH_ENABLED` | `false` | Skip JWT in local dev |
+| `services/api/.env` | `JWT_SECRET` | _(empty)_ | Required in production |
+| `apps/web/.env.local` | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8000` | Points web at the API |
+| `apps/mobile/.env.local` | `EXPO_PUBLIC_API_BASE_URL` | `http://localhost:8000` | Use LAN IP for physical device |
+
+### 2 — Start the full stack
+
+```bash
+pnpm install                                          # install JS deps
+docker compose -f infra/docker-compose.yml up -d     # postgres + redis + api
+```
+
+That's it — `pnpm infra:up` is a shorthand alias. The API starts on port 8000.
+
+Verify:
 
 ```bash
 curl http://localhost:8000/health
-# -> {"status":"ok","service":"routepulse-api","version":"0.0.0"}
+# {"status":"ok","service":"routepulse-api","database":"connected","redis":"connected"}
 ```
 
-## Workspace scripts
-
-Run from the repo root — Turborepo will fan out across all workspaces that implement the task.
+### 3 — Load the demo seed
 
 ```bash
-pnpm build         # build all JS workspaces
-pnpm lint          # lint all JS workspaces
-pnpm typecheck     # tsc --noEmit across workspaces
-pnpm test          # run tests where defined
-pnpm format        # prettier write
-pnpm format:check  # prettier check (used by CI)
-pnpm infra:up      # docker compose up Postgres + Redis
-pnpm infra:down    # docker compose down
-pnpm infra:logs    # tail compose logs
-pnpm load:smoke    # k6 smoke test (requires k6 + the API running on :8000)
-pnpm load:all      # full k6 performance suite — see docs/performance-testing.md
+docker cp supabase/seed.sql routepulse-postgres:/tmp/seed.sql
+docker exec routepulse-postgres psql -U routepulse -d routepulse -v ON_ERROR_STOP=1 -f /tmp/seed.sql
 ```
 
-Other `load:*` scenarios: `load:api`, `load:shipments`, `load:optimization`, `load:gps`,
-`load:websocket`, `load:analytics`. All target `BASE_URL` (default `http://localhost:8000`).
+### 4 — Start the web and mobile apps
 
-## Env files
+```bash
+# Dispatcher web app (separate terminal)
+pnpm --filter @routepulse/web dev
+# → http://localhost:3000
 
-Each app has a committed `.env.example`. Copy it to `.env` (or `.env.local` for Next.js) and fill
-in any local-only values:
+# Driver/customer mobile app (separate terminal)
+pnpm --filter @routepulse/mobile start
+# → scan QR with Expo Go, or press w for web preview
+```
 
-- `infra/.env.example`
-- `services/api/.env.example`
-- `apps/web/.env.example`
-- `apps/mobile/.env.example`
+## Development workflow
 
-Real `.env` files are gitignored.
+```bash
+pnpm build          # build all JS workspaces (Turborepo cached)
+pnpm lint           # ESLint + Next lint across workspaces
+pnpm typecheck      # tsc --noEmit across all TS packages
+pnpm test           # pytest (backend) + any JS tests
+pnpm format         # Prettier write
+pnpm infra:up       # docker compose up (postgres + redis + api)
+pnpm infra:down     # docker compose down
+pnpm load:smoke     # k6 smoke test against http://localhost:8000
+```
 
-## Roadmap (high level)
+Backend only:
 
-| Phase | Scope                                                            | Layers     |
-| ----- | ---------------------------------------------------------------- | ---------- |
-| 0     | Monorepo + infra + placeholder apps (this commit)                | L1, L2, L3 |
-| 1     | DB schema + Erie PA seed                                         | L3         |
-| 2     | Read APIs (drivers, shipments, routes)                           | L2         |
-| 3     | Dispatcher dashboard (real data)                                 | L1         |
-| 4     | Driver mobile app (real data)                                    | L1         |
-| 5     | Route optimization (OR-Tools)                                    | L2, L6     |
-| 6     | Live tracking (WebSockets + Redis pub/sub)                       | L2, L11    |
-| 7+    | Auth/RLS, rate limiting, caching, observability, k6 perf, deploy | L4, L8–L14 |
+```bash
+cd services/api
+pytest                      # 122 tests (unit + integration, fixtures mode)
+ruff check .                # linter
+mypy app                    # type checker
+```
 
-See [`docs/architecture.md`](docs/architecture.md) for the full plan.
+## Service READMEs
 
-## License
+- [services/api/README.md](services/api/README.md) — auth config, health probes, logging, backup, Docker image
+- [apps/web/README.md](apps/web/README.md) — Next.js dev setup, Mapbox live map, env vars
+- [apps/mobile/README.md](apps/mobile/README.md) — Expo dev, physical device setup, native maps, API integration
+- [supabase/README.md](supabase/README.md) — migration order, RLS design, seed data
+- [infra/README.md](infra/README.md) — Docker Compose services, volumes, env overrides
 
-Portfolio project — no license granted. All rights reserved.
+## Docs
+
+- [docs/architecture.md](docs/architecture.md) — system diagram, auth flow, multi-tenant design
+- [docs/api.md](docs/api.md) — full endpoint reference
+- [docs/database.md](docs/database.md) — schema, migrations, RLS policies
+- [docs/case-study.md](docs/case-study.md) — portfolio case study
+- [docs/deployment.md](docs/deployment.md) — production deploy (Fly.io / Vercel / EAS), backup/restore
+- [docs/live-tracking.md](docs/live-tracking.md) — WebSocket architecture, GPS simulation
+- [docs/optimization.md](docs/optimization.md) — OR-Tools CVRPTW solver design
+
+## Auth model
+
+The API uses three-layer authorization:
+
+1. **Database** — PostgreSQL RLS policies on every tenant table (5 migrations, `0005_rls.sql`)
+2. **Application** — `org_id` threaded through every query via a frozen `Principal` dataclass
+3. **API** — `get_principal` FastAPI dependency resolves the caller's identity from the Supabase JWT (HS256) before any handler runs
+
+Roles: `admin`, `dispatcher`, `driver`. Drivers can only see their own routes and stops.
+
+Local dev uses `AUTH_ENABLED=false` (hardcoded Erie Demo principal). Production startup
+fails fast if `AUTH_ENABLED=false` or `JWT_SECRET` is unset.
+
+---
+
+Portfolio project — all rights reserved.
