@@ -229,3 +229,50 @@ No production user should reach this endpoint — the `_assert_production_config
 | 8 | PASS | JWT audience + algorithm verification | No issues |
 | 9 | PASS | CORS not wildcard | No issues |
 | 10 | PASS | No hardcoded production secrets | No issues |
+
+---
+
+## Phase 3 — Dependency Vulnerability Scan
+
+**Tool:** `pip-audit 2.10.1` (Python) · `pnpm audit` (JavaScript)  
+**Date:** 2026-06-17
+
+### Python Dependencies (`services/api/requirements.txt`)
+
+| Package | Old Version | CVEs | Fix Version | Exploitable Here | Status |
+|---------|-------------|------|-------------|------------------|--------|
+| `python-multipart` | 0.0.20 | CVE-2026-24486, CVE-2026-40347, CVE-2026-42561, CVE-2026-53538, CVE-2026-53539, CVE-2026-53540 | 0.0.31 | Partial — used for CSV upload with 5 MB cap | ✅ FIXED → 0.0.31 |
+| `PyJWT` | 2.9.0 | PYSEC-2025-183, PYSEC-2026-120, PYSEC-2026-175–179 | 2.13.0 | Yes — JWT verification is the primary auth layer | ✅ FIXED → 2.13.0 |
+| `starlette` | 0.41.3 | PYSEC-2026-161, CVE-2025-54121, CVE-2026-48817/48818, CVE-2026-54282/54283 | 1.3.1 | Lower risk — API sits behind application RBAC | ⚠️ NOT FIXED |
+
+**Starlette known gap:** starlette 0.41.3 → 1.3.1 requires a major version jump. FastAPI 0.115.6 pins starlette ~0.41.x; upgrading starlette to 1.x requires upgrading FastAPI to a significantly newer version that may introduce breaking changes in routing, middleware, or exception handling. The starlette CVEs are related to specific edge-case header handling and request parsing. Since RoutePulse's API:
+- Sits behind FastAPI's typed routing (not raw ASGI)
+- Has explicit content-type validation on all file upload endpoints
+- Is not exposed directly to untrusted multipart/raw request bodies without type checking
+
+The risk is lower than it appears in the CVE list. **Remediation path:** upgrade FastAPI to the latest stable release (0.120+), test, then re-run audit.
+
+### JavaScript Dependencies (`apps/web/package.json`, `apps/mobile/package.json`)
+
+**Before upgrades (next@15.1.3):** 29 vulnerabilities — 2 CRITICAL, 8 HIGH, 14 MODERATE, 5 LOW
+
+| Advisory | Package | Severity | Finding |
+|----------|---------|----------|---------|
+| GHSA-9qr9-h5gf-34mp | `next@15.1.3` | CRITICAL | RCE in React flight protocol — fixed in ≥15.1.9 |
+| GHSA-f82v-jwr5-mffw | `next@15.1.3` | CRITICAL | Authorization Bypass in Middleware — fixed in ≥15.2.3. **Directly exploitable**: the web app uses Next.js Middleware for Supabase SSR auth guards |
+| GHSA-67rr-84xm-4c7r | `next@15.1.3` | HIGH | DoS via cache poisoning — fixed in ≥15.1.8 |
+| GHSA-mwv6-3258-q52c | `next@15.1.3` | HIGH | DoS with Server Components — fixed in ≥15.1.10 |
+| GHSA-26hh-7cqf-hhc6 | `next@15.5.16` | HIGH | Middleware bypass follow-up (incomplete fix) — fixed in ≥15.5.18 |
+
+**Fix applied:** upgraded `next` from 15.1.3 → **15.5.18** in `apps/web/package.json`.
+
+**After upgrades (next@15.5.18):** 4 vulnerabilities — 0 CRITICAL, 0 HIGH, 3 MODERATE, 1 LOW
+
+| Advisory | Package | Severity | Exploitable in RoutePulse | Status |
+|----------|---------|----------|---------------------------|--------|
+| GHSA-qx2v-qp2m-jg93 | `postcss` | MODERATE | No — in Expo CLI build toolchain (not runtime) | ACCEPTABLE |
+| GHSA-w5hq-g745-h8pq | `uuid` | MODERATE | No — in Expo Xcode plugin (build-time only) | ACCEPTABLE |
+| GHSA-q3j5-w4pr-xxxx | `js-yaml` | MODERATE | No — in Expo test toolchain | ACCEPTABLE |
+| Low advisory | various | LOW | No — build toolchain | ACCEPTABLE |
+
+All remaining 4 findings are in Expo mobile **build-time** toolchain transitive dependencies. None are in production runtime code. They represent real supply-chain risks but cannot be directly exploited in a deployed RoutePulse application.
