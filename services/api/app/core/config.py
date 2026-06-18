@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     app_name: str = "routepulse-api"
     environment: str = Field(default="local", description="local | dev | staging | prod")
     log_level: str = "INFO"
+    log_json: bool = False
 
     api_v1_prefix: str = "/api/v1"
 
