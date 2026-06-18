@@ -17,6 +17,7 @@ import {
   type TrackingRiskLevel,
   type TrackingSocketMessage,
 } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
 import { MAPBOX_TOKEN } from '@/lib/config';
 
 // ---------------------------------------------------------------------------
@@ -113,13 +114,18 @@ export function LiveTrackingBoard({ initialRoutes, initialEvents }: LiveTracking
   const socketRef = useRef<WebSocket | null>(null);
   const attemptsRef = useRef(0);
   const closedRef = useRef(false);
+  const { token } = useAuth();
+  // Ref so the stable effect closure always reads the latest token without
+  // triggering a WebSocket reconnect on every token refresh.
+  const tokenRef = useRef<string | null>(token);
+  tokenRef.current = token;
 
   useEffect(() => {
     closedRef.current = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Seed the board from REST so it is populated even if the socket fails.
-    getFleetTracking()
+    getFleetTracking(tokenRef.current ?? undefined)
       .then((rows) => {
         if (!closedRef.current) {
           setFleet(Object.fromEntries(rows.map((r) => [r.driverId, r])));

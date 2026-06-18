@@ -89,14 +89,14 @@ export interface FleetData {
   live: boolean;
 }
 
-export async function loadFleetData(): Promise<FleetData> {
+export async function loadFleetData(token?: string): Promise<FleetData> {
   try {
     const [drivers, vehicles, routes, kpis, overview] = await Promise.all([
-      getDrivers(),
-      getVehicles(),
-      getRoutes(),
-      getKpis(),
-      getOverview(),
+      getDrivers(token),
+      getVehicles(token),
+      getRoutes(token),
+      getKpis(token),
+      getOverview(token),
     ]);
     const driversById = new Map(drivers.map((d) => [d.id, d]));
     const vehiclesById = new Map(vehicles.map((v) => [v.id, v]));
@@ -152,11 +152,11 @@ const FALLBACK_PREVIEW_IDS = [
 
 const PREVIEW_COUNT = 5;
 
-export async function loadImportData(): Promise<ImportData> {
+export async function loadImportData(token?: string): Promise<ImportData> {
   try {
-    const shipments = await getShipments();
+    const shipments = await getShipments(token);
     const preview = shipments.slice(0, PREVIEW_COUNT);
-    const customers = await Promise.all(preview.map((s) => getShipmentCustomer(s.id)));
+    const customers = await Promise.all(preview.map((s) => getShipmentCustomer(s.id, token)));
     return {
       rows: preview.map((shipment, i) => {
         const c = customers[i]!;

@@ -11,6 +11,7 @@ import {
   type ImportRow,
   type ShipmentImportResult,
 } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
 
 /** Demo preview row computed server-side (bundled data, pre-upload state). */
 export interface DemoPreviewRow {
@@ -88,13 +89,14 @@ export function ImportWorkbench({ initialPreview, initialTotal }: ImportWorkbenc
   const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [result, setResult] = useState<ShipmentImportResult | null>(null);
+  const { token } = useAuth();
 
   async function handleFile(file: File) {
     setUploading(true);
     setError(null);
     setFileName(file.name);
     try {
-      setResult(await uploadShipmentManifest(file));
+      setResult(await uploadShipmentManifest(file, token ? { token } : undefined));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

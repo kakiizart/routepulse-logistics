@@ -2,7 +2,9 @@
 
 Database migrations, seed data, and Row Level Security (RLS) policies.
 
-> **Status:** scaffolded. Real migrations land in Phase 1; RLS policies in Phase 7.
+> **Status:** active. Schema in `migrations/0001`–`0002`; multi-tenant auth,
+> tenancy, and RLS in `migrations/0003`–`0005` (Task 16A). `policies.sql` is the
+> human-readable RLS index pointing at those migrations.
 
 We use plain Postgres in Docker for local dev (see [`infra/`](../infra)) so that everything in
 this folder is portable. Anything that runs against Supabase later (auth, RLS, edge functions)

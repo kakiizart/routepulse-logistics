@@ -53,35 +53,35 @@ def test_get_driver_route_today_unknown_driver(client: TestClient) -> None:
     assert client.get("/api/v1/routes/driver/drv-nobody/today").status_code == 404
 
 
-def test_mark_arrived_then_delivered(client: TestClient) -> None:
-    arrived = client.patch(f"/api/v1/stops/{NEXT_STOP}/arrived")
+def test_mark_arrived_then_delivered(driver_client: TestClient) -> None:
+    arrived = driver_client.patch(f"/api/v1/stops/{NEXT_STOP}/arrived")
     assert arrived.status_code == 200
     assert arrived.json()["status"] == "arrived"
     assert arrived.json()["arrivedAtIso"] is not None
 
-    delivered = client.patch(f"/api/v1/stops/{NEXT_STOP}/delivered")
+    delivered = driver_client.patch(f"/api/v1/stops/{NEXT_STOP}/delivered")
     assert delivered.status_code == 200
     body = delivered.json()
     assert body["status"] == "delivered"
     assert body["completedAtIso"] is not None
 
-    day = client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
+    day = driver_client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
     assert day["stopsCompleted"] == 3
     assert day["nextStopSequence"] == 4
 
 
-def test_mark_failed(client: TestClient) -> None:
-    response = client.patch(f"/api/v1/stops/{NEXT_STOP}/failed")
+def test_mark_failed(driver_client: TestClient) -> None:
+    response = driver_client.patch(f"/api/v1/stops/{NEXT_STOP}/failed")
 
     assert response.status_code == 200
     assert response.json()["status"] == "failed"
 
-    day = client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
+    day = driver_client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
     assert day["stops"][2]["status"] == "failed"
 
 
-def test_report_delay(client: TestClient) -> None:
-    response = client.patch(
+def test_report_delay(driver_client: TestClient) -> None:
+    response = driver_client.patch(
         f"/api/v1/stops/{NEXT_STOP}/delay",
         json={"reason": "Loading dock blocked", "delayMinutes": 15},
     )
@@ -92,12 +92,12 @@ def test_report_delay(client: TestClient) -> None:
     assert body["riskReason"] == "Loading dock blocked (~15 min)"
     assert body["status"] == "pending"  # delay does not complete the stop
 
-    day = client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
+    day = driver_client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
     assert day["stops"][2]["atRisk"] is True
 
 
-def test_submit_proof_of_delivery(client: TestClient) -> None:
-    response = client.post(
+def test_submit_proof_of_delivery(driver_client: TestClient) -> None:
+    response = driver_client.post(
         f"/api/v1/stops/{NEXT_STOP}/proof-of-delivery",
         json={
             "photoUrl": "demo://proof-photo",
@@ -112,13 +112,14 @@ def test_submit_proof_of_delivery(client: TestClient) -> None:
     assert body["status"] == "delivered"
     assert body["completedAtIso"] is not None
 
-    day = client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
+    day = driver_client.get(f"/api/v1/routes/driver/{MARCUS}/today").json()
     assert day["stopsCompleted"] == 3
 
 
-def test_stop_actions_unknown_stop(client: TestClient) -> None:
-    assert client.patch("/api/v1/stops/shp-9999-0000/arrived").status_code == 404
-    assert client.patch("/api/v1/stops/shp-9999-0000/delivered").status_code == 404
+def test_stop_actions_unknown_stop(driver_client: TestClient) -> None:
+    assert driver_client.patch("/api/v1/stops/shp-9999-0000/arrived").status_code == 404
+    assert driver_client.patch("/api/v1/stops/shp-9999-0000/delivered").status_code == 404
     assert (
-        client.post("/api/v1/stops/shp-9999-0000/proof-of-delivery", json={}).status_code == 404
+        driver_client.post("/api/v1/stops/shp-9999-0000/proof-of-delivery", json={}).status_code
+        == 404
     )

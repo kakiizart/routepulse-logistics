@@ -19,6 +19,30 @@
 begin;
 
 -- ----------------------------------------------------------------------------
+-- organization (tenant boundary) + transient org defaults
+--
+-- All seeded business rows belong to the Erie Logistics Demo organization
+-- (migration 0004 also creates this row; repeated here so the seed is
+-- self-contained). Rather than thread organization_id through every INSERT below
+-- — and risk disturbing the locked UI demo values — we set a TRANSIENT column
+-- default for the duration of this transaction and drop it before commit, so the
+-- committed schema keeps organization_id explicit with no tenant default.
+-- Requires migrations 0003–0005 to have run first.
+-- ----------------------------------------------------------------------------
+insert into organizations (id, name, slug, status) values
+  ('c0000000-0000-4000-a000-000000000001', 'Erie Logistics Demo', 'erie-logistics-demo', 'active')
+on conflict (id) do nothing;
+
+alter table vehicles            alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+alter table drivers             alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+alter table customers           alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+alter table shipments           alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+alter table routes              alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+alter table driver_locations    alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+alter table optimization_jobs   alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+alter table analytics_snapshots alter column organization_id set default 'c0000000-0000-4000-a000-000000000001';
+
+-- ----------------------------------------------------------------------------
 -- users
 -- ----------------------------------------------------------------------------
 insert into users (id, email, full_name, role) values
@@ -29,6 +53,25 @@ insert into users (id, email, full_name, role) values
   ('10000000-0000-4000-a000-000000000013', 'david.kim@routepulse.example',       'David Kim',        'driver'),
   ('10000000-0000-4000-a000-000000000014', 'elena.rodriguez@routepulse.example', 'Elena Rodriguez',  'driver'),
   ('10000000-0000-4000-a000-000000000015', 'james.carter@routepulse.example',    'James Carter',     'driver');
+
+-- ----------------------------------------------------------------------------
+-- identity mirror — auth.users (Supabase-managed in prod; local stand-in here),
+-- user_profiles (1:1 with users), and organization_memberships (every seed user
+-- is an active member of the Erie org with their existing role). On real
+-- Supabase, auth.users rows are created via the Auth admin API instead; see
+-- docs/authentication.md.
+-- ----------------------------------------------------------------------------
+insert into auth.users (id, email)
+  select id, email from users
+on conflict (id) do nothing;
+
+insert into user_profiles (id, full_name, email, status)
+  select id, full_name, email, 'active' from users
+on conflict (id) do nothing;
+
+insert into organization_memberships (organization_id, user_id, role, status)
+  select 'c0000000-0000-4000-a000-000000000001', id, role, 'active' from users
+on conflict (organization_id, user_id) do nothing;
 
 -- ----------------------------------------------------------------------------
 -- vehicles (UUID suffix matches the truck number)
@@ -248,5 +291,16 @@ insert into analytics_snapshots (
    '{"activeRoutes": 5, "stopsCompleted": 67, "avgDelayMin": 12, "gpsUpdatePct": 98}'::jsonb),
   ('b0000000-0000-4000-a000-000000000002', '2026-06-08', 'rolling_30d', 2486, 93.2, null,    1284.0, 2186.00, 22, null, 87.0, 4.1,
    '{"milesSavedByWeek": [268, 312, 420, 284], "bestRoute": "ERP-104", "mostCommonDelayReason": "traffic_congestion", "delayReasonSharePct": 41}'::jsonb);
+
+-- Drop the transient org defaults so organization_id stays explicit in the
+-- committed schema — no row may silently inherit a tenant (multi-tenant safety).
+alter table vehicles            alter column organization_id drop default;
+alter table drivers             alter column organization_id drop default;
+alter table customers           alter column organization_id drop default;
+alter table shipments           alter column organization_id drop default;
+alter table routes              alter column organization_id drop default;
+alter table driver_locations    alter column organization_id drop default;
+alter table optimization_jobs   alter column organization_id drop default;
+alter table analytics_snapshots alter column organization_id drop default;
 
 commit;

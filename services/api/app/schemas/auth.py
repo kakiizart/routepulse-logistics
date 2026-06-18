@@ -20,3 +20,13 @@ class AuthSession(ApiModel):
     access_token: str
     token_type: str = "bearer"
     user: User
+
+
+class PrincipalOut(ApiModel):
+    """Resolved caller identity returned by GET /auth/me."""
+
+    user_id: str
+    org_id: str | None
+    role: UserRole
+    is_service_account: bool
+    driver_id: str | None = None

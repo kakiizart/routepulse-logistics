@@ -17,6 +17,7 @@ import {
   type OptimizationRunResult,
   type OptimizedRoute,
 } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
 
 // ---------------------------------------------------------------------------
 // Server-computed initial data (mock/demo values shown before the first run)
@@ -119,6 +120,7 @@ export function OptimizationWorkbench({
   constraintRows,
   initialRoutes,
 }: WorkbenchProps) {
+  const { token } = useAuth();
   const [phase, setPhase] = useState<Phase>('idle');
   const [stepIndex, setStepIndex] = useState(0);
   const [result, setResult] = useState<OptimizationRunResult | null>(null);
@@ -152,7 +154,7 @@ export function OptimizationWorkbench({
       setStepIndex((i) => Math.min(i + 1, SOLVER_STEPS.length - 1));
     }, 600);
     try {
-      const run = await createOptimizationJob({ objective, ...flags });
+      const run = await createOptimizationJob({ objective, ...flags }, token ?? undefined);
       if (run.status === 'failed') {
         setRunError(run.errorMessage ?? 'The solver reported a failure.');
         setPhase('failed');
@@ -174,7 +176,7 @@ export function OptimizationWorkbench({
     setSaving(true);
     setSaveMessage(null);
     try {
-      const saved = await saveOptimizationJob(result.jobId);
+      const saved = await saveOptimizationJob(result.jobId, token ?? undefined);
       setSaveMessage(saved.message);
     } catch (cause) {
       setSaveMessage(cause instanceof Error ? cause.message : String(cause));

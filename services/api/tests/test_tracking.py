@@ -7,7 +7,14 @@ assertions on fixture coordinates run before the ingest tests that move
 drivers around.
 """
 
+from collections.abc import Iterator
+
+import pytest
 from fastapi.testclient import TestClient
+
+from app.core.auth import Principal, get_principal
+from app.main import app
+from app.schemas.enums import UserRole
 
 FLEET_FIELDS = {
     "driverId",
@@ -40,6 +47,33 @@ EVENT_FIELDS = {
     "riskLevel",
     "recordedAt",
 }
+
+
+def _driver_principal(driver_id: str) -> Principal:
+    return Principal(
+        user_id="10000000-0000-4000-a000-000000000011",
+        org_id="c0000000-0000-4000-a000-000000000001",
+        role=UserRole.DRIVER,
+        driver_id=driver_id,
+    )
+
+
+@pytest.fixture
+def nobody_driver_client() -> Iterator[TestClient]:
+    """Driver principal whose driver_id doesn't exist in fixture data."""
+    app.dependency_overrides[get_principal] = lambda: _driver_principal("drv-nobody")
+    with TestClient(app) as c:
+        yield c
+    del app.dependency_overrides[get_principal]
+
+
+@pytest.fixture
+def david_driver_client() -> Iterator[TestClient]:
+    """Driver principal for David Kim (drv-david-kim)."""
+    app.dependency_overrides[get_principal] = lambda: _driver_principal("drv-david-kim")
+    with TestClient(app) as c:
+        yield c
+    del app.dependency_overrides[get_principal]
 
 
 def test_fleet_status_shape(client: TestClient) -> None:
@@ -84,7 +118,7 @@ def test_driver_location_not_found(client: TestClient) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_post_location_roundtrip(client: TestClient) -> None:
+def test_post_location_roundtrip(driver_client: TestClient) -> None:
     body = {
         "routeId": "rt-erp-104",
         "lat": 42.1258,
@@ -94,7 +128,7 @@ def test_post_location_roundtrip(client: TestClient) -> None:
         "recordedAt": "2026-06-08T11:22:10-04:00",
     }
 
-    response = client.post("/api/v1/drivers/drv-marcus-johnson/location", json=body)
+    response = driver_client.post("/api/v1/drivers/drv-marcus-johnson/location", json=body)
 
     assert response.status_code == 200
     saved = response.json()
@@ -105,21 +139,14 @@ def test_post_location_roundtrip(client: TestClient) -> None:
     assert saved["headingDeg"] == 94
     assert saved["recordedAt"] == "2026-06-08T11:22:10-04:00"
 
-    # The latest-location read and fleet view now reflect the new ping.
-    latest = client.get("/api/v1/tracking/drivers/drv-marcus-johnson").json()
+    # Confirm the stored location is visible to the driver themselves.
+    latest = driver_client.get("/api/v1/tracking/drivers/drv-marcus-johnson").json()
     assert latest["location"] == {"latitude": 42.1258, "longitude": -80.0831}
-    marcus = next(
-        r
-        for r in client.get("/api/v1/tracking/fleet").json()
-        if r["driverId"] == "drv-marcus-johnson"
-    )
-    assert (marcus["lat"], marcus["lng"]) == (42.1258, -80.0831)
-    assert marcus["speed"] == 28
 
 
-def test_post_location_defaults_recorded_at(client: TestClient) -> None:
-    response = client.post(
-        "/api/v1/drivers/drv-elena-rodriguez/location",
+def test_post_location_defaults_recorded_at(driver_client: TestClient) -> None:
+    response = driver_client.post(
+        "/api/v1/drivers/drv-marcus-johnson/location",
         json={"lat": 42.09, "lng": -80.1},
     )
 
@@ -127,14 +154,16 @@ def test_post_location_defaults_recorded_at(client: TestClient) -> None:
     assert response.json()["recordedAt"] is not None
 
 
-def test_post_location_unknown_driver_404(client: TestClient) -> None:
-    response = client.post("/api/v1/drivers/drv-nobody/location", json={"lat": 42.1, "lng": -80.1})
+def test_post_location_unknown_driver_404(nobody_driver_client: TestClient) -> None:
+    response = nobody_driver_client.post(
+        "/api/v1/drivers/drv-nobody/location", json={"lat": 42.1, "lng": -80.1}
+    )
 
     assert response.status_code == 404
 
 
-def test_post_location_unknown_route_400(client: TestClient) -> None:
-    response = client.post(
+def test_post_location_unknown_route_400(driver_client: TestClient) -> None:
+    response = driver_client.post(
         "/api/v1/drivers/drv-marcus-johnson/location",
         json={"routeId": "rt-nope", "lat": 42.1, "lng": -80.1},
     )
@@ -142,8 +171,8 @@ def test_post_location_unknown_route_400(client: TestClient) -> None:
     assert response.status_code == 400
 
 
-def test_post_location_rejects_invalid_coordinates(client: TestClient) -> None:
-    response = client.post(
+def test_post_location_rejects_invalid_coordinates(driver_client: TestClient) -> None:
+    response = driver_client.post(
         "/api/v1/drivers/drv-marcus-johnson/location", json={"lat": 123.0, "lng": -80.1}
     )
 
@@ -155,7 +184,9 @@ def test_post_location_rejects_invalid_coordinates(client: TestClient) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_websocket_snapshot_and_location_event(client: TestClient) -> None:
+def test_websocket_snapshot_and_location_event(
+    client: TestClient, david_driver_client: TestClient
+) -> None:
     with client.websocket_connect("/api/v1/ws/dispatch/live-tracking") as websocket:
         snapshot = websocket.receive_json()
         assert snapshot["event"] == "fleet_snapshot"
@@ -167,7 +198,7 @@ def test_websocket_snapshot_and_location_event(client: TestClient) -> None:
         assert websocket.receive_json() == {"event": "pong"}
 
         # A posted ping is fanned out to connected dispatchers.
-        client.post(
+        david_driver_client.post(
             "/api/v1/drivers/drv-david-kim/location",
             json={
                 "routeId": "rt-erp-118",

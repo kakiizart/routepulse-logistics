@@ -1,4 +1,8 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
 import { SEED_OPERATING_DATE } from '@routepulse/shared';
+import { useAuth } from '@/lib/auth-context';
 import { Icon } from './icons';
 
 const OPERATING_DATE = new Date(`${SEED_OPERATING_DATE}T12:00:00`).toLocaleDateString('en-US', {
@@ -7,10 +11,31 @@ const OPERATING_DATE = new Date(`${SEED_OPERATING_DATE}T12:00:00`).toLocaleDateS
   year: 'numeric',
 });
 
-/** One demo persona everywhere (the Stitch mocks showed a different one per screen). */
-export const DISPATCHER = { name: 'Alex Rivera', role: 'Lead Dispatcher', initials: 'AR' };
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+}
 
 export function TopBar() {
+  const { user, signOut } = useAuth();
+  const router = useRouter();
+
+  const displayName =
+    (user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? 'Dispatcher';
+  const displayRole =
+    (user?.user_metadata?.role as string | undefined) ?? 'Dispatcher';
+  const avatarInitials = initials(displayName);
+
+  async function handleSignOut() {
+    await signOut();
+    router.push('/login');
+    router.refresh();
+  }
+
   return (
     <header className="flex items-center gap-4 border-b border-slate-200 bg-white px-6 py-3">
       <label className="relative block w-full max-w-md">
@@ -43,15 +68,25 @@ export function TopBar() {
 
         <span className="flex items-center gap-2 rounded-md bg-navy-900 py-1.5 pl-1.5 pr-4 text-white">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-navy-700 text-xs font-bold">
-            {DISPATCHER.initials}
+            {avatarInitials}
           </span>
           <span className="leading-tight">
-            <span className="block text-xs font-semibold">{DISPATCHER.name}</span>
+            <span className="block text-xs font-semibold">{displayName}</span>
             <span className="block text-[10px] uppercase tracking-wide text-slate-400">
-              {DISPATCHER.role}
+              {displayRole}
             </span>
           </span>
         </span>
+
+        <button
+          type="button"
+          onClick={handleSignOut}
+          title="Sign out"
+          aria-label="Sign out"
+          className="rounded-md p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+        >
+          <Icon name="logOut" className="h-5 w-5" />
+        </button>
       </div>
     </header>
   );
