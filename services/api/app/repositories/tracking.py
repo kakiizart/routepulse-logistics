@@ -6,7 +6,7 @@ import asyncpg
 
 from app.db.postgres import postgres
 from app.db.redis import redis_client
-from app.repositories.base import eastern, parse_uuid
+from app.repositories.base import eastern, org_uuid, parse_uuid
 from app.schemas import DriverLocation, LatLng
 
 # Latest ping per driver, refreshed on every ingest. Expires after 6 hours so a
@@ -16,9 +16,11 @@ LATEST_LOCATION_TTL_SECONDS = 6 * 60 * 60
 
 _INSERT_LOCATION = """
 insert into driver_locations
-  (driver_id, route_id, latitude, longitude, heading_deg, speed_mph,
-   battery_pct, recorded_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8)
+  (driver_id, route_id, organization_id, latitude, longitude, heading_deg,
+   speed_mph, battery_pct, recorded_at)
+select $1, $2, d.organization_id, $3, $4, $5, $6, $7, $8
+from drivers d
+where d.id = $1
 """
 
 _SELECT_LATEST = """
@@ -26,6 +28,7 @@ select distinct on (driver_id)
        driver_id, route_id, latitude, longitude, heading_deg, speed_mph,
        battery_pct, recorded_at
 from driver_locations
+where ($1::uuid is null or organization_id = $1::uuid)
 order by driver_id, recorded_at desc
 """
 
@@ -47,25 +50,28 @@ def _to_location(row: asyncpg.Record) -> DriverLocation:
 # ---------------------------------------------------------------------------
 
 
-async def latest_locations() -> dict[str, DriverLocation]:
-    rows = await postgres.fetch(_SELECT_LATEST)
+async def latest_locations(org_id: str | None) -> dict[str, DriverLocation]:
+    rows = await postgres.fetch(_SELECT_LATEST, org_uuid(org_id))
     return {str(row["driver_id"]): _to_location(row) for row in rows}
 
 
-async def latest_for_driver(driver_id: str) -> DriverLocation | None:
+async def latest_for_driver(driver_id: str, org_id: str | None) -> DriverLocation | None:
     key = parse_uuid(driver_id)
     if key is None:
         return None
+    org = org_uuid(org_id)
     rows = await postgres.fetch(
         """
         select driver_id, route_id, latitude, longitude, heading_deg, speed_mph,
                battery_pct, recorded_at
         from driver_locations
         where driver_id = $1
+          and ($2::uuid is null or organization_id = $2::uuid)
         order by recorded_at desc
         limit 1
         """,
         key,
+        org,
     )
     return _to_location(rows[0]) if rows else None
 

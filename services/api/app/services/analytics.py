@@ -23,20 +23,20 @@ from app.services import vehicles as vehicles_service
 _AT_RISK_LEVELS = {DeliveryRiskLevel.ELEVATED, DeliveryRiskLevel.HIGH}
 
 
-async def get_kpi_snapshot() -> KpiSnapshot:
+async def get_kpi_snapshot(org_id: str | None = None) -> KpiSnapshot:
     if postgres.available:
-        snapshot = await analytics_repo.get_daily_kpi_snapshot()
+        snapshot = await analytics_repo.get_daily_kpi_snapshot(org_id)
         if snapshot is not None:
             return snapshot
     return SAMPLE_KPI_SNAPSHOT
 
 
-async def get_overview() -> AnalyticsOverview:
-    drivers = await drivers_service.list_drivers()
-    vehicles = await vehicles_service.list_vehicles()
-    shipments = await shipments_service.list_shipments()
-    routes = await routes_service.list_routes()
-    kpis = await get_kpi_snapshot()
+async def get_overview(org_id: str | None = None) -> AnalyticsOverview:
+    drivers = await drivers_service.list_drivers(org_id)
+    vehicles = await vehicles_service.list_vehicles(org_id)
+    shipments = await shipments_service.list_shipments(org_id)
+    routes = await routes_service.list_routes(org_id)
+    kpis = await get_kpi_snapshot(org_id)
 
     stops = [stop for route in routes for stop in route.stops]
     return AnalyticsOverview(

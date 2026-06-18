@@ -3,7 +3,7 @@
 import asyncpg
 
 from app.db.postgres import postgres
-from app.repositories.base import eastern, parse_uuid
+from app.repositories.base import eastern, org_uuid, parse_uuid
 from app.schemas import (
     Address,
     Customer,
@@ -66,33 +66,46 @@ def _to_customer(row: asyncpg.Record) -> Customer:
 
 
 async def list_shipments(
+    org_id: str | None,
     status: ShipmentStatus | None = None,
     priority: DeliveryPriority | None = None,
 ) -> list[Shipment]:
-    clauses: list[str] = []
-    params: list[str] = []
+    org = org_uuid(org_id)
+    params: list = [org]
+    clauses = ["($1::uuid is null or organization_id = $1::uuid)"]
     if status is not None:
         params.append(status.value)
         clauses.append(f"status = ${len(params)}")
     if priority is not None:
         params.append(priority.value)
         clauses.append(f"priority = ${len(params)}")
-    where = f"where {' and '.join(clauses)} " if clauses else ""
+    where = "where " + " and ".join(clauses) + " "
     rows = await postgres.fetch(_SELECT + where + "order by tracking_number", *params)
     return [_to_shipment(row) for row in rows]
 
 
-async def get_shipment(shipment_id: str) -> Shipment | None:
+async def get_shipment(shipment_id: str, org_id: str | None) -> Shipment | None:
     key = parse_uuid(shipment_id)
     if key is None:
         return None
-    rows = await postgres.fetch(_SELECT + "where id = $1", key)
+    org = org_uuid(org_id)
+    rows = await postgres.fetch(
+        _SELECT + "where id = $1 and ($2::uuid is null or organization_id = $2::uuid)",
+        key,
+        org,
+    )
     return _to_shipment(rows[0]) if rows else None
 
 
-async def get_customer(customer_id: str) -> Customer | None:
+async def get_customer(customer_id: str, org_id: str | None) -> Customer | None:
     key = parse_uuid(customer_id)
     if key is None:
         return None
-    rows = await postgres.fetch(_SELECT_CUSTOMER + "where id = $1", key)
+    org = org_uuid(org_id)
+    rows = await postgres.fetch(
+        _SELECT_CUSTOMER
+        + "where id = $1 and ($2::uuid is null or organization_id = $2::uuid)",
+        key,
+        org,
+    )
     return _to_customer(rows[0]) if rows else None

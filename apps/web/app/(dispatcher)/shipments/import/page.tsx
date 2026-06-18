@@ -7,6 +7,7 @@ import { Icon } from '@/components/icons';
 import { ImportWorkbench, type DemoPreviewRow } from '@/components/ImportWorkbench';
 import { PageHeader } from '@/components/PageHeader';
 import { loadImportData } from '@/lib/live-data';
+import { createServerClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Shipment Import — RoutePulse' };
 
@@ -26,7 +27,9 @@ function windowLabel(s: Shipment) {
 }
 
 export default async function ShipmentImportPage() {
-  const { rows, totalStops, live } = await loadImportData();
+  const supabase = await createServerClient();
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  const { rows, totalStops, live } = await loadImportData(session?.access_token);
 
   const initialPreview: DemoPreviewRow[] = rows.map(({ shipment, customerName, address }, i) => {
     const status = ROW_VALIDATION[i] ?? 'valid';

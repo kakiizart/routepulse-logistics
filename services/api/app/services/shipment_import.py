@@ -340,14 +340,16 @@ def summarize(rows: list[ImportRow]) -> ImportSummary:
     )
 
 
-async def import_manifest(content: bytes, persist: bool = False) -> ShipmentImportResult:
+async def import_manifest(
+    content: bytes, persist: bool = False, org_id: str | None = None
+) -> ShipmentImportResult:
     """Validate the uploaded manifest; optionally persist the clean rows."""
     rows, clean = validate_rows(parse_manifest(content))
 
     persistence: PersistenceResult | None = None
     if persist:
         if postgres.available:
-            persistence = await import_repo.persist_shipments(clean)
+            persistence = await import_repo.persist_shipments(clean, org_id)
         else:
             persistence = PersistenceResult(
                 customers_created=0,

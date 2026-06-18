@@ -16,3 +16,9 @@ export const API_TIMEOUT_MS = 3_000;
  * components render the static RoutePulse demo map instead of Mapbox GL.
  */
 export const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
+
+/** Supabase project URL — required for auth. */
+export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+
+/** Supabase anon/public key — safe to expose in the browser. */
+export const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';

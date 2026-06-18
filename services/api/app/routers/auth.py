@@ -1,8 +1,12 @@
-"""Auth endpoints (demo implementation — real JWT auth is a later task)."""
+"""Auth endpoints."""
 
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
 
-from app.schemas import AuthSession, LoginRequest, User
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.core.auth import Principal, get_principal
+from app.schemas import AuthSession, LoginRequest
+from app.schemas.auth import PrincipalOut
 from app.services import auth as auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -19,6 +23,15 @@ def login(payload: LoginRequest) -> AuthSession:
     return session
 
 
-@router.get("/me", response_model=User)
-def me() -> User:
-    return auth_service.get_current_user()
+@router.get("/me", response_model=PrincipalOut)
+async def me(
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> PrincipalOut:
+    """Return the resolved identity for the bearer token in the request."""
+    return PrincipalOut(
+        user_id=principal.user_id,
+        org_id=principal.org_id,
+        role=principal.role,
+        is_service_account=principal.is_service_account,
+        driver_id=principal.driver_id,
+    )

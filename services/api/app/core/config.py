@@ -56,6 +56,31 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000", "http://localhost:19006"]
     )
 
+    # ------------------------------------------------------------------ #
+    # Auth                                                                  #
+    # ------------------------------------------------------------------ #
+
+    # HS256 secret from Supabase project settings → API → JWT Secret.
+    # Required when auth_enabled=true in non-local environments.
+    jwt_secret: str = Field(default="", description="Supabase JWT secret (HS256).")
+    jwt_algorithm: str = "HS256"
+    # Supabase tokens always carry aud="authenticated".
+    jwt_audience: str = "authenticated"
+
+    # Set false to disable JWT verification entirely (local dev / CI).
+    # When false, every request is treated as the dev_auth_* principal below.
+    auth_enabled: bool = True
+
+    # Dev-mode principal used when auth_enabled=false.
+    dev_auth_user_id: str = "00000000-0000-4000-a000-000000000001"
+    dev_auth_org_id: str = "c0000000-0000-4000-a000-000000000001"  # Erie Demo
+    dev_auth_role: str = "dispatcher"
+
+    # Optional M2M secret. A bearer token equal to this value bypasses JWT
+    # verification and returns a service-account Principal with full access.
+    # Leave empty to disable the service-account path.
+    service_account_key: str = Field(default="", description="M2M service-account secret.")
+
 
 @lru_cache
 def get_settings() -> Settings:

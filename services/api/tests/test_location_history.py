@@ -211,9 +211,9 @@ def test_post_location_validates_driver_through_cache(monkeypatch) -> None:  # t
     calls = {"n": 0}
     real_get_driver = drivers_service.get_driver
 
-    async def counting_get_driver(driver_id: str):  # type: ignore[no-untyped-def]
+    async def counting_get_driver(driver_id: str, org_id: str | None = None):  # type: ignore[no-untyped-def]
         calls["n"] += 1
-        return await real_get_driver(driver_id)
+        return await real_get_driver(driver_id, org_id)
 
     monkeypatch.setattr(drivers_service, "get_driver", counting_get_driver)
 

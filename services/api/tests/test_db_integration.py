@@ -19,6 +19,9 @@ from app.repositories import shipments as shipments_repo
 from app.repositories import vehicles as vehicles_repo
 from app.schemas import DeliveryPriority, DriverStatus
 
+# Erie Logistics Demo org from supabase/seed.sql
+_ORG_A = "c0000000-0000-4000-a000-000000000001"
+
 T = TypeVar("T")
 
 
@@ -55,7 +58,7 @@ pytestmark = pytest.mark.skipif(not _db_ready(), reason="Local Postgres not runn
 
 
 def test_list_drivers_from_db() -> None:
-    drivers = run_with_db(drivers_repo.list_drivers)
+    drivers = run_with_db(lambda: drivers_repo.list_drivers(_ORG_A))
 
     assert len(drivers) == 5
     assert drivers[0].full_name == "Marcus Johnson"
@@ -64,13 +67,13 @@ def test_list_drivers_from_db() -> None:
 
 
 def test_filter_drivers_by_status_from_db() -> None:
-    drivers = run_with_db(lambda: drivers_repo.list_drivers(status=DriverStatus.AVAILABLE))
+    drivers = run_with_db(lambda: drivers_repo.list_drivers(_ORG_A, status=DriverStatus.AVAILABLE))
 
     assert [d.full_name for d in drivers] == ["James Carter"]
 
 
 def test_list_vehicles_from_db() -> None:
-    vehicles = run_with_db(vehicles_repo.list_vehicles)
+    vehicles = run_with_db(lambda: vehicles_repo.list_vehicles(_ORG_A))
 
     assert [v.label for v in vehicles] == [
         "Truck 04",
@@ -83,7 +86,7 @@ def test_list_vehicles_from_db() -> None:
 
 
 def test_list_shipments_from_db() -> None:
-    shipments = run_with_db(shipments_repo.list_shipments)
+    shipments = run_with_db(lambda: shipments_repo.list_shipments(_ORG_A))
 
     assert len(shipments) == 35  # 22 shared + 13 ERP-104 fill stops
     assert shipments[0].tracking_number == "RPL-2026-0001"
@@ -95,14 +98,14 @@ def test_list_shipments_from_db() -> None:
 
 def test_filter_shipments_from_db() -> None:
     critical = run_with_db(
-        lambda: shipments_repo.list_shipments(priority=DeliveryPriority.CRITICAL)
+        lambda: shipments_repo.list_shipments(_ORG_A, priority=DeliveryPriority.CRITICAL)
     )
 
     assert {s.tracking_number for s in critical} == {"RPL-2026-0007", "RPL-2026-0010"}
 
 
 def test_routes_with_stops_from_db() -> None:
-    routes = run_with_db(routes_repo.list_routes)
+    routes = run_with_db(lambda: routes_repo.list_routes(_ORG_A))
 
     # Saving an optimization run adds routes, so assert the seeded set is
     # present rather than that it is the entire table.
@@ -121,20 +124,22 @@ def test_routes_with_stops_from_db() -> None:
 
 
 def test_get_route_by_id_from_db() -> None:
-    route = run_with_db(lambda: routes_repo.get_route("60000000-0000-4000-a000-000000000104"))
+    route = run_with_db(
+        lambda: routes_repo.get_route("60000000-0000-4000-a000-000000000104", _ORG_A)
+    )
 
     assert route is not None
     assert route.code == "ERP-104"
 
 
 def test_get_route_invalid_id_returns_none() -> None:
-    route = run_with_db(lambda: routes_repo.get_route("not-a-uuid"))
+    route = run_with_db(lambda: routes_repo.get_route("not-a-uuid", _ORG_A))
 
     assert route is None
 
 
 def test_daily_kpi_snapshot_from_db() -> None:
-    snapshot = run_with_db(analytics_repo.get_daily_kpi_snapshot)
+    snapshot = run_with_db(lambda: analytics_repo.get_daily_kpi_snapshot(_ORG_A))
 
     assert snapshot is not None
     assert snapshot.values["deliveriesToday"] == 124

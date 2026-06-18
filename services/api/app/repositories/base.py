@@ -17,6 +17,17 @@ def parse_uuid(value: str) -> uuid.UUID | None:
         return None
 
 
+def org_uuid(org_id: str | None) -> uuid.UUID | None:
+    """Convert an org_id string to UUID for parameterised queries.
+
+    Pass the return value as a $N parameter in SQL that uses the pattern:
+        ($N::uuid IS NULL OR organization_id = $N::uuid)
+    When org_id is None (service-account path) PostgreSQL sees NULL and the
+    condition evaluates TRUE, so all rows are returned.
+    """
+    return uuid.UUID(org_id) if org_id is not None else None
+
+
 def eastern(dt: datetime) -> datetime:
     return dt.astimezone(EASTERN)
 

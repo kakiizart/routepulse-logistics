@@ -5,6 +5,13 @@
  * and `tracking.py`. Mirrors the web app's `apps/web/lib/api-client.ts` style,
  * with one React Native difference: Hermes has no `AbortSignal.timeout`, so
  * timeouts use a manual AbortController.
+ *
+ * Every endpoint accepts an optional `token` parameter. When provided it is
+ * forwarded as `Authorization: Bearer <token>` so the FastAPI backend can
+ * verify the caller's identity and apply org-scoped RLS.
+ *
+ * ApiError with status 401 means the token has expired or been revoked;
+ * callers (driver-data) should sign the user out when they see it.
  */
 import type { DeliveryPriority, Driver, RouteStatus } from '@routepulse/shared';
 import { API_BASE_URL, API_TIMEOUT_MS } from './config';
@@ -110,7 +117,7 @@ export class ApiError extends Error {
 
 async function request<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; token?: string } = {},
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -122,6 +129,7 @@ async function request<T>(
       headers: {
         Accept: 'application/json',
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
       },
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
@@ -147,37 +155,54 @@ async function request<T>(
 // Endpoints
 // ---------------------------------------------------------------------------
 
-export const getDrivers = () => request<Driver[]>('/api/v1/drivers');
+export const getDrivers = (token?: string) =>
+  request<Driver[]>('/api/v1/drivers', { token });
 
-export const getDriverRouteToday = (driverId: string) =>
-  request<DriverRouteToday>(`/api/v1/routes/driver/${driverId}/today`);
+export const getDriverRouteToday = (driverId: string, token?: string) =>
+  request<DriverRouteToday>(`/api/v1/routes/driver/${driverId}/today`, { token });
 
 /** `stopId` is the stop's shipment id (see docs/api.md). */
-export const markStopArrived = (stopId: string) =>
-  request<StopActionResult>(`/api/v1/stops/${stopId}/arrived`, { method: 'PATCH' });
+export const markStopArrived = (stopId: string, token?: string) =>
+  request<StopActionResult>(`/api/v1/stops/${stopId}/arrived`, { method: 'PATCH', token });
 
-export const markStopDelivered = (stopId: string) =>
-  request<StopActionResult>(`/api/v1/stops/${stopId}/delivered`, { method: 'PATCH' });
+export const markStopDelivered = (stopId: string, token?: string) =>
+  request<StopActionResult>(`/api/v1/stops/${stopId}/delivered`, { method: 'PATCH', token });
 
-export const markStopFailed = (stopId: string) =>
-  request<StopActionResult>(`/api/v1/stops/${stopId}/failed`, { method: 'PATCH' });
+export const markStopFailed = (stopId: string, token?: string) =>
+  request<StopActionResult>(`/api/v1/stops/${stopId}/failed`, { method: 'PATCH', token });
 
-export const reportStopDelay = (stopId: string, reason?: string, delayMinutes?: number) =>
+export const reportStopDelay = (
+  stopId: string,
+  reason?: string,
+  delayMinutes?: number,
+  token?: string,
+) =>
   request<StopActionResult>(`/api/v1/stops/${stopId}/delay`, {
     method: 'PATCH',
     body: { reason, delayMinutes: delayMinutes ?? 0 },
+    token,
   });
 
-export const submitProofOfDelivery = (stopId: string, proof: ProofOfDeliveryRequest) =>
+export const submitProofOfDelivery = (
+  stopId: string,
+  proof: ProofOfDeliveryRequest,
+  token?: string,
+) =>
   request<StopActionResult>(`/api/v1/stops/${stopId}/proof-of-delivery`, {
     method: 'POST',
     body: proof,
+    token,
   });
 
-export const postDriverLocation = (driverId: string, update: LocationUpdateRequest) =>
+export const postDriverLocation = (
+  driverId: string,
+  update: LocationUpdateRequest,
+  token?: string,
+) =>
   request<DriverLocationResponse>(`/api/v1/drivers/${driverId}/location`, {
     method: 'POST',
     body: update,
+    token,
   });
 
 /**
@@ -185,5 +210,5 @@ export const postDriverLocation = (driverId: string, update: LocationUpdateReque
  * with status 404 when the driver has not pinged yet — callers fall back to a
  * demo coordinate.
  */
-export const getDriverLocation = (driverId: string) =>
-  request<DriverLocationResponse>(`/api/v1/tracking/drivers/${driverId}`);
+export const getDriverLocation = (driverId: string, token?: string) =>
+  request<DriverLocationResponse>(`/api/v1/tracking/drivers/${driverId}`, { token });

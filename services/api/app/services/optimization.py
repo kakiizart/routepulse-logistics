@@ -171,15 +171,15 @@ def is_seeded_demo_run(
 # ---------------------------------------------------------------------------
 
 
-async def list_jobs() -> list[OptimizationJob]:
+async def list_jobs(org_id: str | None = None) -> list[OptimizationJob]:
     if postgres.available:
-        return await optimization_repo.list_jobs()
+        return await optimization_repo.list_jobs(org_id)
     return SAMPLE_OPTIMIZATION_JOBS
 
 
-async def get_job(job_id: str) -> OptimizationJob | None:
+async def get_job(job_id: str, org_id: str | None = None) -> OptimizationJob | None:
     if postgres.available:
-        return await optimization_repo.get_job(job_id)
+        return await optimization_repo.get_job(job_id, org_id)
     if job_id in _LOCAL_JOBS:
         return _LOCAL_JOBS[job_id]
     return next((j for j in SAMPLE_OPTIMIZATION_JOBS if j.id == job_id), None)
@@ -190,17 +190,21 @@ async def get_job(job_id: str) -> OptimizationJob | None:
 # ---------------------------------------------------------------------------
 
 
-async def run_job(request: OptimizationRunRequest) -> OptimizationRunResult:
+async def run_job(
+    request: OptimizationRunRequest,
+    org_id: str | None = None,
+    requester_id: str | None = None,
+) -> OptimizationRunResult:
     """Create a job record, solve, persist the outcome, and return the summary."""
     started = time.perf_counter()
     try:
-        shipments, customers, vehicles, drivers_by_vehicle = await _load_inputs(request)
+        shipments, customers, vehicles, drivers_by_vehicle = await _load_inputs(request, org_id)
     except OptimizationError as exc:
-        job_id = await _record_job_start(request, [], [])
+        job_id = await _record_job_start(request, [], [], org_id, requester_id)
         return await _record_failure(job_id, str(exc))
 
     job_id = await _record_job_start(
-        request, [s.id for s in shipments], [v.id for v in vehicles]
+        request, [s.id for s in shipments], [v.id for v in vehicles], org_id, requester_id
     )
     try:
         result = _solve(job_id, request, shipments, customers, vehicles, drivers_by_vehicle)
@@ -214,11 +218,12 @@ async def run_job(request: OptimizationRunRequest) -> OptimizationRunResult:
 
 async def _load_inputs(
     request: OptimizationRunRequest,
+    org_id: str | None = None,
 ) -> tuple[list[Shipment], dict[str, Customer], list[Vehicle], dict[str, Driver]]:
     if postgres.available:
-        shipments = await shipments_repo.list_shipments()
-        vehicles = await vehicles_repo.list_vehicles(status=VehicleStatus.ACTIVE)
-        drivers = await db_list_drivers()
+        shipments = await shipments_repo.list_shipments(org_id)
+        vehicles = await vehicles_repo.list_vehicles(org_id, status=VehicleStatus.ACTIVE)
+        drivers = await db_list_drivers(org_id)
     else:
         shipments = SAMPLE_SHIPMENTS
         vehicles = [v for v in SAMPLE_VEHICLES if v.status == VehicleStatus.ACTIVE]
@@ -255,7 +260,7 @@ async def _load_inputs(
     customers: dict[str, Customer] = {}
     for customer_id in {s.customer_id for s in shipments}:
         if postgres.available:
-            customer = await shipments_repo.get_customer(customer_id)
+            customer = await shipments_repo.get_customer(customer_id, org_id)
         else:
             customer = next((c for c in SAMPLE_CUSTOMERS if c.id == customer_id), None)
         if customer is not None:
@@ -474,11 +479,18 @@ def _clock(dt: datetime) -> str:
 
 
 async def _record_job_start(
-    request: OptimizationRunRequest, shipment_ids: list[str], vehicle_ids: list[str]
+    request: OptimizationRunRequest,
+    shipment_ids: list[str],
+    vehicle_ids: list[str],
+    org_id: str | None = None,
+    requester_id: str | None = None,
 ) -> str:
     if postgres.available:
-        requested_by = await optimization_repo.demo_dispatcher_id()
-        return await optimization_repo.create_job(requested_by, shipment_ids, vehicle_ids)
+        if requester_id is not None:
+            requested_by = uuid.UUID(requester_id)
+        else:
+            requested_by = await optimization_repo.demo_dispatcher_id()
+        return await optimization_repo.create_job(requested_by, org_id, shipment_ids, vehicle_ids)
     job_id = f"opt-{uuid.uuid4().hex[:12]}"
     _LOCAL_JOBS[job_id] = OptimizationJob(
         id=job_id,
@@ -544,11 +556,11 @@ async def _record_failure(job_id: str, message: str) -> OptimizationRunResult:
 # ---------------------------------------------------------------------------
 
 
-async def save_job(job_id: str) -> SaveOptimizationResult | None:
+async def save_job(job_id: str, org_id: str | None = None) -> SaveOptimizationResult | None:
     """Persist a completed run's plan. Idempotent: saving twice returns the
     original routes instead of duplicating them. Returns None if no such job.
     """
-    job = await get_job(job_id)
+    job = await get_job(job_id, org_id)
     if job is None:
         return None
     if job.status != OptimizationJobStatus.SUCCEEDED or job.result_json is None:
@@ -573,7 +585,7 @@ async def save_job(job_id: str) -> SaveOptimizationResult | None:
         )
 
     if job.result is not None and job.result.route_ids:
-        codes = await optimization_repo.existing_route_codes(job.result.route_ids)
+        codes = await optimization_repo.existing_route_codes(job.result.route_ids, org_id)
         return SaveOptimizationResult(
             job_id=job_id,
             saved=True,
@@ -584,13 +596,13 @@ async def save_job(job_id: str) -> SaveOptimizationResult | None:
             message="Job already saved; returning existing routes.",
         )
 
-    used = await optimization_repo.used_route_codes()
+    used = await optimization_repo.used_route_codes(org_id)
     codes = _resolve_codes([r.route_code for r in result.routes], used)
     route_date = (
         date.fromisoformat(result.planning_date) if result.planning_date else date.today()
     )
     route_ids, shipments_assigned = await optimization_repo.save_routes(
-        job_id, result, codes, route_date
+        job_id, result, codes, route_date, org_id
     )
     return SaveOptimizationResult(
         job_id=job_id,

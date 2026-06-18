@@ -5,6 +5,7 @@ import { MetricCard } from '@/components/MetricCard';
 import { PageHeader } from '@/components/PageHeader';
 import { FLEET_DAY } from '@/lib/demo-data';
 import { loadFleetData } from '@/lib/live-data';
+import { createServerClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Live Tracking — RoutePulse' };
 
@@ -17,7 +18,9 @@ const INITIAL_EVENTS = [
 ];
 
 export default async function LiveTrackingPage() {
-  const { liveRoutes, drivers, overview, live } = await loadFleetData();
+  const supabase = await createServerClient();
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  const { liveRoutes, drivers, overview, live } = await loadFleetData(session?.access_token);
 
   const activeDrivers = overview?.fleet.driversTotal ?? drivers.length;
   const driversOnRoute = overview?.fleet.driversByStatus['on_route'] ?? FLEET_DAY.driversOnRoute;

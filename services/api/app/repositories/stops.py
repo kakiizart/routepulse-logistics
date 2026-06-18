@@ -11,7 +11,7 @@ from typing import Any
 import asyncpg
 
 from app.db.postgres import postgres
-from app.repositories.base import eastern_or_none, parse_uuid
+from app.repositories.base import eastern_or_none, org_uuid, parse_uuid
 from app.schemas import ProofOfDeliveryRequest, StopActionResult
 
 _FIND_STOP = """
@@ -20,6 +20,7 @@ select rs.id, rs.route_id, rs.shipment_id, rs.sequence, rs.delivery_status,
 from route_stops rs
 join routes r on r.id = rs.route_id
 where rs.shipment_id = $1
+  and ($2::uuid is null or r.organization_id = $2::uuid)
 order by r.route_date desc
 limit 1
 """
@@ -43,11 +44,11 @@ def _to_result(row: asyncpg.Record) -> StopActionResult:
     )
 
 
-async def _find_stop(shipment_id: str) -> asyncpg.Record | None:
+async def _find_stop(shipment_id: str, org_id: str | None) -> asyncpg.Record | None:
     key = parse_uuid(shipment_id)
     if key is None:
         return None
-    rows = await postgres.fetch(_FIND_STOP, key)
+    rows = await postgres.fetch(_FIND_STOP, key, org_uuid(org_id))
     return rows[0] if rows else None
 
 
@@ -64,15 +65,15 @@ async def _set_shipment_status(shipment_id: uuid.UUID, status: str) -> None:
     await postgres.execute("update shipments set status = $2 where id = $1", shipment_id, status)
 
 
-async def mark_arrived(shipment_id: str) -> StopActionResult | None:
-    row = await _find_stop(shipment_id)
+async def mark_arrived(shipment_id: str, org_id: str | None) -> StopActionResult | None:
+    row = await _find_stop(shipment_id, org_id)
     if row is None:
         return None
     return await _update(row["id"], "delivery_status = 'arrived', arrived_at = now()")
 
 
-async def mark_delivered(shipment_id: str) -> StopActionResult | None:
-    row = await _find_stop(shipment_id)
+async def mark_delivered(shipment_id: str, org_id: str | None) -> StopActionResult | None:
+    row = await _find_stop(shipment_id, org_id)
     if row is None:
         return None
     result = await _update(
@@ -84,8 +85,8 @@ async def mark_delivered(shipment_id: str) -> StopActionResult | None:
     return result
 
 
-async def mark_failed(shipment_id: str) -> StopActionResult | None:
-    row = await _find_stop(shipment_id)
+async def mark_failed(shipment_id: str, org_id: str | None) -> StopActionResult | None:
+    row = await _find_stop(shipment_id, org_id)
     if row is None:
         return None
     result = await _update(row["id"], "delivery_status = 'failed', completed_at = now()")
@@ -93,18 +94,18 @@ async def mark_failed(shipment_id: str) -> StopActionResult | None:
     return result
 
 
-async def report_delay(shipment_id: str, reason: str) -> StopActionResult | None:
-    row = await _find_stop(shipment_id)
+async def report_delay(shipment_id: str, reason: str, org_id: str | None) -> StopActionResult | None:
+    row = await _find_stop(shipment_id, org_id)
     if row is None:
         return None
     return await _update(row["id"], "at_risk = true, risk_reason = $2", reason)
 
 
 async def save_proof_of_delivery(
-    shipment_id: str, proof: ProofOfDeliveryRequest
+    shipment_id: str, proof: ProofOfDeliveryRequest, org_id: str | None
 ) -> StopActionResult | None:
     """Store POD assets for the stop, then mark it delivered."""
-    row = await _find_stop(shipment_id)
+    row = await _find_stop(shipment_id, org_id)
     if row is None:
         return None
     stop_id, driver_id = row["id"], row["driver_id"]
@@ -131,7 +132,7 @@ async def save_proof_of_delivery(
             notes,
             driver_id,
         )
-    return await mark_delivered(shipment_id)
+    return await mark_delivered(shipment_id, org_id)
 
 
 async def stop_flags(route_id: str) -> dict[str, tuple[str, bool, str | None]]:

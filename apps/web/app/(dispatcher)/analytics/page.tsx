@@ -11,6 +11,7 @@ import { Panel } from '@/components/Panel';
 import { StatusBadge, type BadgeTone } from '@/components/StatusBadge';
 import { DataSourceNotice } from '@/components/DataSourceNotice';
 import { loadFleetData } from '@/lib/live-data';
+import { createServerClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'KPI Analytics — RoutePulse' };
 
@@ -44,7 +45,9 @@ const ROUTE_EXTRAS: Record<string, { date: string; planned: number; late: number
 const LATE_COLOR = (n: number) => (n === 0 ? 'text-emerald-600' : n === 1 ? 'text-amber-600' : 'text-red-600');
 
 export default async function AnalyticsPage() {
-  const { liveRoutes, drivers, kpis, live } = await loadFleetData();
+  const supabase = await createServerClient();
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  const { liveRoutes, drivers, kpis, live } = await loadFleetData(session?.access_token);
   const kpi = kpis.values;
 
   const ranked = [...drivers].sort((a, b) => b.onTimeRatePct - a.onTimeRatePct);

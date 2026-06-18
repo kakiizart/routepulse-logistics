@@ -1,7 +1,7 @@
 """Persistence for imported shipments: create customers + shipments from clean rows.
 
 Idempotency contract (demo-grade):
-- Customers match on (lower(name), lower(address_line1)); existing ones are reused.
+- Customers match on (lower(name), lower(address_line1), organization_id).
 - A shipment is skipped when the same customer already has one with the same
   window start and weight on the import date, so re-uploading a manifest does
   not duplicate work.
@@ -13,7 +13,7 @@ from datetime import date, datetime, time
 from typing import TYPE_CHECKING
 
 from app.db.postgres import postgres
-from app.repositories.base import EASTERN
+from app.repositories.base import EASTERN, org_uuid
 from app.schemas.imports import PersistenceResult
 
 if TYPE_CHECKING:
@@ -40,11 +40,20 @@ def _demo_geocode(name: str, address: str) -> tuple[float, float]:
     return _ERIE_CENTER[0] + lat_offset, _ERIE_CENTER[1] + lng_offset
 
 
-async def _find_or_create_customer(row: "ParsedShipment") -> tuple[uuid.UUID, bool]:
+async def _find_or_create_customer(
+    row: "ParsedShipment", org_id: str | None
+) -> tuple[uuid.UUID, bool]:
+    org = org_uuid(org_id)
     existing = await postgres.fetchval(
-        "select id from customers where lower(name) = $1 and lower(address_line1) = $2",
+        """
+        select id from customers
+        where lower(name) = $1
+          and lower(address_line1) = $2
+          and ($3::uuid is null or organization_id = $3::uuid)
+        """,
         row.customer_name.lower(),
         row.address.lower(),
+        org,
     )
     if existing is not None:
         return existing, False
@@ -54,8 +63,8 @@ async def _find_or_create_customer(row: "ParsedShipment") -> tuple[uuid.UUID, bo
         """
         insert into customers
           (name, address_line1, city, state, postal_code, country,
-           latitude, longitude, contact_phone, delivery_instructions)
-        values ($1, $2, $3, $4, $5, 'US', $6, $7, $8, $9)
+           latitude, longitude, contact_phone, delivery_instructions, organization_id)
+        values ($1, $2, $3, $4, $5, 'US', $6, $7, $8, $9, $10)
         returning id
         """,
         row.customer_name,
@@ -67,6 +76,7 @@ async def _find_or_create_customer(row: "ParsedShipment") -> tuple[uuid.UUID, bo
         longitude,
         _CONTACT_PHONE_PLACEHOLDER,
         row.special_instructions,
+        org,
     )
     return created, True
 
@@ -89,14 +99,15 @@ def _window_timestamps(window_start: time, window_end: time) -> tuple[datetime, 
     )
 
 
-async def persist_shipments(rows: list["ParsedShipment"]) -> PersistenceResult:
+async def persist_shipments(rows: list["ParsedShipment"], org_id: str | None) -> PersistenceResult:
+    org = org_uuid(org_id)
     customers_created = 0
     shipments_created = 0
     skipped = 0
     next_number = await _next_tracking_number()
 
     for row in rows:
-        customer_id, created = await _find_or_create_customer(row)
+        customer_id, created = await _find_or_create_customer(row, org_id)
         if created:
             customers_created += 1
 
@@ -104,11 +115,15 @@ async def persist_shipments(rows: list["ParsedShipment"]) -> PersistenceResult:
         exists = await postgres.fetchval(
             """
             select 1 from shipments
-            where customer_id = $1 and window_start = $2 and weight_lb = $3
+            where customer_id = $1
+              and window_start = $2
+              and weight_lb = $3
+              and ($4::uuid is null or organization_id = $4::uuid)
             """,
             customer_id,
             window_start,
             row.weight_lb,
+            org,
         )
         if exists:
             skipped += 1
@@ -118,8 +133,9 @@ async def persist_shipments(rows: list["ParsedShipment"]) -> PersistenceResult:
             """
             insert into shipments
               (tracking_number, customer_id, status, priority, risk_level, parcels,
-               weight_lb, service_time_minutes, window_start, window_end, delivery_notes)
-            values ($1, $2, 'pending', $3, 'low', 1, $4, 5, $5, $6, $7)
+               weight_lb, service_time_minutes, window_start, window_end,
+               delivery_notes, organization_id)
+            values ($1, $2, 'pending', $3, 'low', 1, $4, 5, $5, $6, $7, $8)
             """,
             f"RPL-{date.today().year}-{next_number:04d}",
             customer_id,
@@ -128,6 +144,7 @@ async def persist_shipments(rows: list["ParsedShipment"]) -> PersistenceResult:
             window_start,
             window_end,
             row.special_instructions,
+            org,
         )
         next_number += 1
         shipments_created += 1

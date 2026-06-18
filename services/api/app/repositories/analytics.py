@@ -1,7 +1,7 @@
 """Analytics reads from Postgres (pre-aggregated analytics_snapshots rows)."""
 
 from app.db.postgres import postgres
-from app.repositories.base import eastern
+from app.repositories.base import eastern, org_uuid
 from app.schemas import KpiSnapshot
 from app.schemas.analytics import KpiKey
 
@@ -11,14 +11,15 @@ select snapshot_date, total_deliveries, on_time_rate_pct, on_time_rate_range,
        driver_efficiency_pct, route_efficiency_pct, avg_stops_per_hour, created_at
 from analytics_snapshots
 where period = 'daily'
+  and ($1::uuid is null or organization_id = $1::uuid)
 order by snapshot_date desc
 limit 1
 """
 
 
-async def get_daily_kpi_snapshot() -> KpiSnapshot | None:
+async def get_daily_kpi_snapshot(org_id: str | None) -> KpiSnapshot | None:
     """Latest daily snapshot mapped onto the shared KpiSnapshot shape, if any."""
-    rows = await postgres.fetch(_SELECT_DAILY)
+    rows = await postgres.fetch(_SELECT_DAILY, org_uuid(org_id))
     if not rows:
         return None
     row = rows[0]

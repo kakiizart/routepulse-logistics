@@ -3,6 +3,12 @@
  * bundled demo day when the backend is unreachable, and exposes the stop
  * actions (arrive / deliver / fail / delay / proof-of-delivery) plus a
  * simulated GPS ping for demos.
+ *
+ * Auth integration:
+ *  - Reads the Supabase JWT from AuthContext and forwards it to every API call.
+ *  - When a resolved `driverId` is available from the auth principal, uses it
+ *    directly instead of the demo-name lookup.
+ *  - Auto-signs out on HTTP 401 (expired / revoked token).
  */
 import {
   createContext,
@@ -22,6 +28,7 @@ import {
   type StopDetailVm,
 } from '../data';
 import {
+  ApiError,
   getDriverRouteToday,
   getDrivers,
   markStopArrived,
@@ -31,6 +38,7 @@ import {
   type DriverRouteToday,
   type ProofOfDeliveryRequest,
 } from './api-client';
+import { useAuth } from './auth';
 import { DEMO_DRIVER_NAME } from './config';
 import type { RouteMapData } from './coordinates';
 import { sendSimulatedPing } from './gps';
@@ -70,6 +78,8 @@ export interface DriverData {
 const DriverDataContext = createContext<DriverData | null>(null);
 
 export function DriverDataProvider({ children }: { children: ReactNode }) {
+  const { accessToken, driverId: authDriverId, signOut } = useAuth();
+
   const [vm, setVm] = useState<DriverDayVm>(MOCK_DRIVER_DAY);
   const [today, setToday] = useState<DriverRouteToday | null>(null);
   const [live, setLive] = useState(false);
@@ -77,24 +87,35 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   // Sequence of the stop the driver explicitly opened; null = follow next stop.
   const [selectedStopSeq, setSelectedStopSeq] = useState<number | null>(null);
-  // The backend driver id (fixture slug or seeded UUID), resolved by name.
+  // The backend driver id (fixture slug, seeded UUID, or auth principal id).
   const driverIdRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
+    const token = accessToken ?? undefined;
     try {
       if (driverIdRef.current === null) {
-        const drivers = await getDrivers();
-        const me =
-          drivers.find((d) => d.fullName === DEMO_DRIVER_NAME) ?? drivers[0];
-        if (!me) throw new Error('No drivers returned by the API.');
-        driverIdRef.current = me.id;
+        if (authDriverId) {
+          // Prefer the driver id resolved from the authenticated principal.
+          driverIdRef.current = authDriverId;
+        } else {
+          // Dev bypass / fixture mode: resolve by demo driver name.
+          const drivers = await getDrivers(token);
+          const me = drivers.find((d) => d.fullName === DEMO_DRIVER_NAME) ?? drivers[0];
+          if (!me) throw new Error('No drivers returned by the API.');
+          driverIdRef.current = me.id;
+        }
       }
-      const today = await getDriverRouteToday(driverIdRef.current);
-      setVm(toDriverDayVm(today));
-      setToday(today);
+      const route = await getDriverRouteToday(driverIdRef.current, token);
+      setVm(toDriverDayVm(route));
+      setToday(route);
       setLive(true);
       setError(null);
     } catch (cause) {
+      // Expired / revoked token → sign out so the login screen is shown.
+      if (cause instanceof ApiError && cause.status === 401) {
+        void signOut();
+        return;
+      }
       driverIdRef.current = null;
       setVm(MOCK_DRIVER_DAY);
       setToday(null);
@@ -103,7 +124,12 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [accessToken, authDriverId, signOut]);
+
+  // Reset the cached driver id whenever the auth token changes (re-login).
+  useEffect(() => {
+    driverIdRef.current = null;
+  }, [accessToken]);
 
   useEffect(() => {
     void load();
@@ -121,24 +147,28 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
 
   const selectStop = useCallback((seq: number) => setSelectedStopSeq(seq), []);
 
-  // The stop Stop Details renders, derived from one selected sequence — never a
-  // copy of a stop object, so it can't drift from `vm`.
   const selectedStop = useMemo(
     () => selectStopFromDay(vm, selectedStopSeq),
     [vm, selectedStopSeq],
   );
 
   const value = useMemo<DriverData>(() => {
+    const token = accessToken ?? undefined;
+
     const action = async (run: () => Promise<unknown>, stopId?: string) => {
       if (!live || !stopId) return true; // offline demo: keep the flow moving
       try {
         await run();
         await load();
         return true;
-      } catch {
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 401) {
+          void signOut();
+        }
         return false;
       }
     };
+
     return {
       vm,
       mapData,
@@ -148,24 +178,23 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       refresh,
-      arrive: (stopId) => action(() => markStopArrived(stopId!), stopId),
-      fail: (stopId) => action(() => markStopFailed(stopId!), stopId),
+      arrive: (stopId) => action(() => markStopArrived(stopId!, token), stopId),
+      fail: (stopId) => action(() => markStopFailed(stopId!, token), stopId),
       delay: (stopId, reason, delayMinutes) =>
-        action(() => reportStopDelay(stopId!, reason, delayMinutes), stopId),
-      // The proof-of-delivery endpoint also marks the stop delivered.
+        action(() => reportStopDelay(stopId!, reason, delayMinutes, token), stopId),
       submitProof: (stopId, proof) =>
-        action(() => submitProofOfDelivery(stopId!, proof), stopId),
+        action(() => submitProofOfDelivery(stopId!, proof, token), stopId),
       sendTestPing: async () => {
         if (!live || !vm.driverId) return 'Offline demo mode — ping not sent.';
         try {
-          const ping = await sendSimulatedPing(vm.driverId, vm.day.routeId);
+          const ping = await sendSimulatedPing(vm.driverId, vm.day.routeId, token);
           return `Ping sent: ${ping.location.latitude.toFixed(4)}, ${ping.location.longitude.toFixed(4)}`;
         } catch (cause) {
           return `Ping failed: ${cause instanceof Error ? cause.message : String(cause)}`;
         }
       },
     };
-  }, [vm, mapData, selectedStop, selectStop, live, loading, error, refresh, load]);
+  }, [vm, mapData, selectedStop, selectStop, live, loading, error, refresh, load, accessToken, signOut]);
 
   return <DriverDataContext.Provider value={value}>{children}</DriverDataContext.Provider>;
 }

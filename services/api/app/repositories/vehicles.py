@@ -3,7 +3,7 @@
 import asyncpg
 
 from app.db.postgres import postgres
-from app.repositories.base import parse_uuid
+from app.repositories.base import org_uuid, parse_uuid
 from app.schemas import Vehicle, VehicleStatus, VehicleType
 
 _SELECT = """
@@ -28,17 +28,25 @@ def _to_vehicle(row: asyncpg.Record) -> Vehicle:
     )
 
 
-async def list_vehicles(status: VehicleStatus | None = None) -> list[Vehicle]:
-    if status is None:
-        rows = await postgres.fetch(_SELECT + "order by id")
-    else:
-        rows = await postgres.fetch(_SELECT + "where status = $1 order by id", status.value)
+async def list_vehicles(org_id: str | None, status: VehicleStatus | None = None) -> list[Vehicle]:
+    org = org_uuid(org_id)
+    params: list = [org]
+    where = "where ($1::uuid is null or organization_id = $1::uuid)"
+    if status is not None:
+        params.append(status.value)
+        where += f" and status = ${len(params)}"
+    rows = await postgres.fetch(_SELECT + where + " order by id", *params)
     return [_to_vehicle(row) for row in rows]
 
 
-async def get_vehicle(vehicle_id: str) -> Vehicle | None:
+async def get_vehicle(vehicle_id: str, org_id: str | None) -> Vehicle | None:
     key = parse_uuid(vehicle_id)
     if key is None:
         return None
-    rows = await postgres.fetch(_SELECT + "where id = $1", key)
+    org = org_uuid(org_id)
+    rows = await postgres.fetch(
+        _SELECT + "where id = $1 and ($2::uuid is null or organization_id = $2::uuid)",
+        key,
+        org,
+    )
     return _to_vehicle(rows[0]) if rows else None

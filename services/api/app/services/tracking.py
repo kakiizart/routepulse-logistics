@@ -56,7 +56,7 @@ _LOCAL_LATEST: dict[str, DriverLocation] = {}
 # Hot-path caches. Driver/route existence is validated through a short TTL cache
 # so steady pings from the same fleet skip the roster queries; WS-event
 # enrichment (route code + truck number) is built from one cached fleet snapshot
-# rather than re-queried per ping.
+# rather than re-queried per ping. Keys include org_id for tenant isolation.
 _settings = get_settings()
 _driver_cache: TTLCache[str, Driver | None] = TTLCache(_settings.gps_validation_cache_ttl_seconds)
 _route_cache: TTLCache[str, Route | None] = TTLCache(_settings.gps_validation_cache_ttl_seconds)
@@ -67,7 +67,6 @@ class _Enrichment(NamedTuple):
     truck_number: str | None
 
 
-_ENRICHMENT_KEY = "fleet"
 _enrichment_cache: TTLCache[str, dict[str, _Enrichment]] = TTLCache(
     _settings.gps_fleet_context_ttl_seconds
 )
@@ -86,7 +85,7 @@ class RouteNotFoundError(Exception):
 # ---------------------------------------------------------------------------
 
 
-async def get_driver_location(driver_id: str) -> DriverLocation | None:
+async def get_driver_location(driver_id: str, org_id: str | None = None) -> DriverLocation | None:
     """Latest ping for one driver: Redis → local store → Postgres → fixtures."""
     if redis_client.available:
         cached = await tracking_repo.cached_latest(driver_id)
@@ -95,15 +94,15 @@ async def get_driver_location(driver_id: str) -> DriverLocation | None:
     if driver_id in _LOCAL_LATEST:
         return _LOCAL_LATEST[driver_id]
     if postgres.available:
-        return await tracking_repo.latest_for_driver(driver_id)
+        return await tracking_repo.latest_for_driver(driver_id, org_id)
     return next((p for p in SAMPLE_DRIVER_LOCATIONS if p.driver_id == driver_id), None)
 
 
-async def _latest_locations() -> dict[str, DriverLocation]:
+async def _latest_locations(org_id: str | None = None) -> dict[str, DriverLocation]:
     """Latest ping per driver from the best available source."""
     latest: dict[str, DriverLocation] = {}
     if postgres.available:
-        latest.update(await tracking_repo.latest_locations())
+        latest.update(await tracking_repo.latest_locations(org_id))
     else:
         latest.update({p.driver_id: p for p in SAMPLE_DRIVER_LOCATIONS})
     latest.update(_LOCAL_LATEST)  # in-process pings beat cold reads
@@ -115,12 +114,12 @@ async def _latest_locations() -> dict[str, DriverLocation]:
     return latest
 
 
-async def fleet_status() -> list[FleetDriverStatus]:
+async def fleet_status(org_id: str | None = None) -> list[FleetDriverStatus]:
     """Latest position + route progress per driver with a known location."""
-    drivers, vehicles, routes = await _fleet_context()
+    drivers, vehicles, routes = await _fleet_context(org_id)
     vehicles_by_id = {v.id: v for v in vehicles}
     routes_by_driver = _routes_by_driver(routes)
-    latest = await _latest_locations()
+    latest = await _latest_locations(org_id)
 
     fleet: list[FleetDriverStatus] = []
     for driver in drivers:
@@ -157,19 +156,25 @@ async def fleet_status() -> list[FleetDriverStatus]:
 # ---------------------------------------------------------------------------
 
 
-async def _validate_driver(driver_id: str) -> Driver | None:
+async def _validate_driver(driver_id: str, org_id: str | None = None) -> Driver | None:
     """Driver existence via the TTL cache (one roster query per TTL window)."""
-    return await _driver_cache.get_or_load(driver_id, lambda: drivers_service.get_driver(driver_id))
+    cache_key = f"{org_id or ''}:{driver_id}"
+    return await _driver_cache.get_or_load(
+        cache_key, lambda: drivers_service.get_driver(driver_id, org_id)
+    )
 
 
-async def _validate_route(route_id: str) -> Route | None:
+async def _validate_route(route_id: str, org_id: str | None = None) -> Route | None:
     """Route existence via the TTL cache."""
-    return await _route_cache.get_or_load(route_id, lambda: routes_service.get_route(route_id))
+    cache_key = f"{org_id or ''}:{route_id}"
+    return await _route_cache.get_or_load(
+        cache_key, lambda: routes_service.get_route(route_id, org_id)
+    )
 
 
-async def _load_enrichment_map() -> dict[str, _Enrichment]:
+async def _load_enrichment_map(org_id: str | None = None) -> dict[str, _Enrichment]:
     """One fleet snapshot → per-driver (assigned route, truck number)."""
-    drivers, vehicles, routes = await _fleet_context()
+    drivers, vehicles, routes = await _fleet_context(org_id)
     vehicles_by_id = {v.id: v for v in vehicles}
     routes_by_driver = _routes_by_driver(routes)
     table: dict[str, _Enrichment] = {}
@@ -182,8 +187,11 @@ async def _load_enrichment_map() -> dict[str, _Enrichment]:
     return table
 
 
-async def _enrichment_for(driver: Driver) -> _Enrichment:
-    table = await _enrichment_cache.get_or_load(_ENRICHMENT_KEY, _load_enrichment_map)
+async def _enrichment_for(driver: Driver, org_id: str | None = None) -> _Enrichment:
+    cache_key = f"fleet:{org_id or ''}"
+    table = await _enrichment_cache.get_or_load(
+        cache_key, lambda: _load_enrichment_map(org_id)
+    )
     return table.get(driver.id, _Enrichment(route=None, truck_number=None))
 
 
@@ -194,7 +202,9 @@ def reset_hot_path_caches() -> None:
     _enrichment_cache.clear()
 
 
-async def post_location(driver_id: str, update: LocationUpdateRequest) -> DriverLocation:
+async def post_location(
+    driver_id: str, update: LocationUpdateRequest, org_id: str | None = None
+) -> DriverLocation:
     """Validate, cache + fan out, and enqueue one GPS ping for async persistence.
 
     The synchronous path is intentionally thin: cached validation, an in-memory
@@ -203,12 +213,12 @@ async def post_location(driver_id: str, update: LocationUpdateRequest) -> Driver
     thread by the batch writer, so the request never waits on the database.
     """
     with perf.stage("validate"):
-        driver = await _validate_driver(driver_id)
+        driver = await _validate_driver(driver_id, org_id)
         if driver is None:
             raise DriverNotFoundError(f"Driver {driver_id} not found.")
         route: Route | None = None
         if update.route_id is not None:
-            route = await _validate_route(update.route_id)
+            route = await _validate_route(update.route_id, org_id)
             if route is None:
                 raise RouteNotFoundError(f"Route {update.route_id} not found.")
 
@@ -223,7 +233,7 @@ async def post_location(driver_id: str, update: LocationUpdateRequest) -> Driver
     )
     _LOCAL_LATEST[driver.id] = ping
 
-    event = await build_location_event(driver, ping, route)
+    event = await build_location_event(driver, ping, route, org_id)
     await _cache_and_fan_out(ping, event)
 
     if postgres.available:
@@ -254,7 +264,7 @@ async def _cache_and_fan_out(ping: DriverLocation, event: DriverLocationEvent) -
 
 
 async def build_location_event(
-    driver: Driver, ping: DriverLocation, route: Route | None
+    driver: Driver, ping: DriverLocation, route: Route | None, org_id: str | None = None
 ) -> DriverLocationEvent:
     """The `driver_location_updated` payload dispatcher sockets receive.
 
@@ -263,7 +273,7 @@ async def build_location_event(
     validated `route` (the ping carried a routeId) wins over the cached
     assignment for the route code shown.
     """
-    enrichment = await _enrichment_for(driver)
+    enrichment = await _enrichment_for(driver, org_id)
     effective_route = route if route is not None else enrichment.route
     return DriverLocationEvent(
         driver_id=driver.id,
@@ -285,10 +295,10 @@ async def build_location_event(
 # ---------------------------------------------------------------------------
 
 
-async def _fleet_context() -> tuple[list[Driver], list[Vehicle], list[Route]]:
-    drivers = await drivers_service.list_drivers()
-    vehicles = await vehicles_service.list_vehicles()
-    routes = await routes_service.list_routes_today()
+async def _fleet_context(org_id: str | None = None) -> tuple[list[Driver], list[Vehicle], list[Route]]:
+    drivers = await drivers_service.list_drivers(org_id)
+    vehicles = await vehicles_service.list_vehicles(org_id)
+    routes = await routes_service.list_routes_today(org_id)
     return drivers, vehicles, routes
 
 

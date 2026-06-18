@@ -1,15 +1,20 @@
 import { createContext, useContext } from 'react';
 
-/**
- * Minimal state-based navigator for the static UI phase — avoids pulling in
- * react-navigation before there is real app state. Swapped for expo-router /
- * react-navigation when the backend lands.
- */
-export type ScreenName = 'home' | 'stopDetails' | 'proofOfDelivery' | 'routeMap';
+export type ScreenName =
+  // Driver screens
+  | 'home' | 'stopDetails' | 'proofOfDelivery' | 'routeMap'
+  // Driver auth
+  | 'driverLogin'
+  // Customer screens
+  | 'onboarding' | 'login' | 'customerHome'
+  | 'shipmentDetails' | 'newShipment' | 'wallet'
+  | 'packages' | 'inbox' | 'notifications' | 'profile';
 
 export const NavigationContext = createContext<{
   screen: ScreenName;
   navigate: (screen: ScreenName) => void;
-}>({ screen: 'home', navigate: () => undefined });
+  goBack: () => void;
+  canGoBack: boolean;
+}>({ screen: 'onboarding', navigate: () => undefined, goBack: () => undefined, canGoBack: false });
 
 export const useNavigation = () => useContext(NavigationContext);

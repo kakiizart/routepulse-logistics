@@ -3,7 +3,7 @@
 import asyncpg
 
 from app.db.postgres import postgres
-from app.repositories.base import parse_uuid
+from app.repositories.base import org_uuid, parse_uuid
 from app.schemas import Driver, DriverStatus
 
 _SELECT = """
@@ -27,17 +27,25 @@ def _to_driver(row: asyncpg.Record) -> Driver:
     )
 
 
-async def list_drivers(status: DriverStatus | None = None) -> list[Driver]:
-    if status is None:
-        rows = await postgres.fetch(_SELECT + "order by id")
-    else:
-        rows = await postgres.fetch(_SELECT + "where status = $1 order by id", status.value)
+async def list_drivers(org_id: str | None, status: DriverStatus | None = None) -> list[Driver]:
+    org = org_uuid(org_id)
+    params: list = [org]
+    where = "where ($1::uuid is null or organization_id = $1::uuid)"
+    if status is not None:
+        params.append(status.value)
+        where += f" and status = ${len(params)}"
+    rows = await postgres.fetch(_SELECT + where + " order by id", *params)
     return [_to_driver(row) for row in rows]
 
 
-async def get_driver(driver_id: str) -> Driver | None:
+async def get_driver(driver_id: str, org_id: str | None) -> Driver | None:
     key = parse_uuid(driver_id)
     if key is None:
         return None
-    rows = await postgres.fetch(_SELECT + "where id = $1", key)
+    org = org_uuid(org_id)
+    rows = await postgres.fetch(
+        _SELECT + "where id = $1 and ($2::uuid is null or organization_id = $2::uuid)",
+        key,
+        org,
+    )
     return _to_driver(rows[0]) if rows else None

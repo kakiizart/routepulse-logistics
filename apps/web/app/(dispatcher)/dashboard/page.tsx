@@ -13,6 +13,7 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { StatusBadge } from '@/components/StatusBadge';
 import { STATUS_TONE, progressPct } from '@/lib/demo-data';
 import { loadFleetData } from '@/lib/live-data';
+import { createServerClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Overview — RoutePulse' };
 
@@ -20,7 +21,9 @@ const EFFICIENCY_COLOR = (pct: number) =>
   pct >= 90 ? 'text-emerald-600' : pct >= 85 ? 'text-amber-600' : 'text-red-600';
 
 export default async function DashboardPage() {
-  const { liveRoutes, scheduledRoutes, kpis, overview, live } = await loadFleetData();
+  const supabase = await createServerClient();
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  const { liveRoutes, scheduledRoutes, kpis, overview, live } = await loadFleetData(session?.access_token);
   const kpi = kpis.values;
   const onTimeRange = kpis.ranges?.onTimeDeliveryPct ?? '91–94%';
   const stopsAtRisk = overview?.shipments.atRisk ?? 2;

@@ -133,24 +133,26 @@ def _stop_detail(
     )
 
 
-async def get_driver_route_today(driver_id: str) -> DriverRouteToday | None:
-    driver = await drivers_service.get_driver(driver_id)
+async def get_driver_route_today(
+    driver_id: str, org_id: str | None = None
+) -> DriverRouteToday | None:
+    driver = await drivers_service.get_driver(driver_id, org_id)
     if driver is None:
         return None
-    route = _route_for_driver(await routes_service.list_routes_today(), driver_id)
+    route = _route_for_driver(await routes_service.list_routes_today(org_id), driver_id)
     if route is None:
         return None
     vehicle = (
-        await vehicles_service.get_vehicle(driver.vehicle_id) if driver.vehicle_id else None
+        await vehicles_service.get_vehicle(driver.vehicle_id, org_id) if driver.vehicle_id else None
     )
 
     db_flags = await stops_repo.stop_flags(route.id) if postgres.available else {}
     details: list[DriverStopDetail] = []
     for stop in sorted(route.stops, key=lambda s: s.sequence):
-        shipment = await shipments_service.get_shipment(stop.shipment_id)
+        shipment = await shipments_service.get_shipment(stop.shipment_id, org_id)
         if shipment is None:
             continue
-        customer = await shipments_service.get_customer(shipment.customer_id)
+        customer = await shipments_service.get_customer(shipment.customer_id, org_id)
         if customer is None:
             continue
         details.append(
@@ -193,8 +195,10 @@ async def get_driver_route_today(driver_id: str) -> DriverRouteToday | None:
 # ---------------------------------------------------------------------------
 
 
-async def _find_fixture_stop(shipment_id: str) -> tuple[Route, RouteStop] | None:
-    for route in await routes_service.list_routes_today():
+async def _find_fixture_stop(
+    shipment_id: str, org_id: str | None = None
+) -> tuple[Route, RouteStop] | None:
+    for route in await routes_service.list_routes_today(org_id):
         for stop in route.stops:
             if stop.shipment_id == shipment_id:
                 return route, stop
@@ -214,8 +218,10 @@ def _overlay_result(route: Route, stop: RouteStop, overlay: _StopOverlay) -> Sto
     )
 
 
-async def _fixture_action(shipment_id: str) -> tuple[Route, RouteStop, _StopOverlay]:
-    found = await _find_fixture_stop(shipment_id)
+async def _fixture_action(
+    shipment_id: str, org_id: str | None = None
+) -> tuple[Route, RouteStop, _StopOverlay]:
+    found = await _find_fixture_stop(shipment_id, org_id)
     if found is None:
         raise StopNotFoundError(f"Stop {shipment_id} not found on today's routes.")
     route, stop = found
@@ -226,67 +232,69 @@ def _now() -> datetime:
     return datetime.now(tz=EASTERN)
 
 
-async def mark_arrived(shipment_id: str) -> StopActionResult:
+async def mark_arrived(shipment_id: str, org_id: str | None = None) -> StopActionResult:
     if postgres.available:
-        result = await stops_repo.mark_arrived(shipment_id)
+        result = await stops_repo.mark_arrived(shipment_id, org_id)
         if result is None:
             raise StopNotFoundError(f"Stop {shipment_id} not found.")
         return result
-    route, stop, overlay = await _fixture_action(shipment_id)
+    route, stop, overlay = await _fixture_action(shipment_id, org_id)
     overlay.status = "arrived"
     overlay.arrived_at = _now()
     return _overlay_result(route, stop, overlay)
 
 
-async def mark_delivered(shipment_id: str) -> StopActionResult:
+async def mark_delivered(shipment_id: str, org_id: str | None = None) -> StopActionResult:
     if postgres.available:
-        result = await stops_repo.mark_delivered(shipment_id)
+        result = await stops_repo.mark_delivered(shipment_id, org_id)
         if result is None:
             raise StopNotFoundError(f"Stop {shipment_id} not found.")
         return result
-    route, stop, overlay = await _fixture_action(shipment_id)
+    route, stop, overlay = await _fixture_action(shipment_id, org_id)
     overlay.status = "delivered"
     overlay.arrived_at = overlay.arrived_at or _now()
     overlay.completed_at = _now()
     return _overlay_result(route, stop, overlay)
 
 
-async def mark_failed(shipment_id: str) -> StopActionResult:
+async def mark_failed(shipment_id: str, org_id: str | None = None) -> StopActionResult:
     if postgres.available:
-        result = await stops_repo.mark_failed(shipment_id)
+        result = await stops_repo.mark_failed(shipment_id, org_id)
         if result is None:
             raise StopNotFoundError(f"Stop {shipment_id} not found.")
         return result
-    route, stop, overlay = await _fixture_action(shipment_id)
+    route, stop, overlay = await _fixture_action(shipment_id, org_id)
     overlay.status = "failed"
     overlay.completed_at = _now()
     return _overlay_result(route, stop, overlay)
 
 
-async def report_delay(shipment_id: str, report: DelayReportRequest) -> StopActionResult:
+async def report_delay(
+    shipment_id: str, report: DelayReportRequest, org_id: str | None = None
+) -> StopActionResult:
     reason = report.reason or "Driver reported a delay."
     if report.delay_minutes:
         reason = f"{reason} (~{report.delay_minutes} min)"
     if postgres.available:
-        result = await stops_repo.report_delay(shipment_id, reason)
+        result = await stops_repo.report_delay(shipment_id, reason, org_id)
         if result is None:
             raise StopNotFoundError(f"Stop {shipment_id} not found.")
         return result
-    route, stop, overlay = await _fixture_action(shipment_id)
+    route, stop, overlay = await _fixture_action(shipment_id, org_id)
     overlay.at_risk = True
     overlay.risk_reason = reason
     return _overlay_result(route, stop, overlay)
 
 
 async def submit_proof_of_delivery(
-    shipment_id: str, proof: ProofOfDeliveryRequest
+    shipment_id: str, proof: ProofOfDeliveryRequest, org_id: str | None = None
 ) -> StopActionResult:
     if postgres.available:
-        result = await stops_repo.save_proof_of_delivery(shipment_id, proof)
+        result = await stops_repo.save_proof_of_delivery(shipment_id, proof, org_id)
         if result is None:
             raise StopNotFoundError(f"Stop {shipment_id} not found.")
         return result
-    route, stop, overlay = await _fixture_action(shipment_id)
+    route, stop, overlay = await _fixture_action(shipment_id, org_id)
     overlay.proof.append(proof)
     overlay.status = "delivered"
     overlay.arrived_at = overlay.arrived_at or _now()

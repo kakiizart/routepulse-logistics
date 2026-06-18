@@ -238,14 +238,18 @@ export class ApiError extends Error {
   }
 }
 
-async function fetchJson<T>(path: string): Promise<T> {
+function authHeaders(token?: string): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function fetchJson<T>(path: string, token?: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
       // Operational data — always render from a fresh read, never the build cache.
       cache: 'no-store',
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...authHeaders(token) },
     });
   } catch (cause) {
     throw new ApiError(`API unreachable at ${API_BASE_URL}${path}: ${String(cause)}`);
@@ -257,14 +261,18 @@ async function fetchJson<T>(path: string): Promise<T> {
 }
 
 /** POST helper for mutating endpoints (solver runs can take a few seconds). */
-async function postJson<T>(path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
+async function postJson<T>(path: string, body?: unknown, timeoutMs = 30_000, token?: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method: 'POST',
       signal: AbortSignal.timeout(timeoutMs),
       cache: 'no-store',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...authHeaders(token),
+      },
       body: JSON.stringify(body ?? {}),
     });
   } catch (cause) {
@@ -287,34 +295,37 @@ async function postJson<T>(path: string, body?: unknown, timeoutMs = 30_000): Pr
 // Endpoints
 // ---------------------------------------------------------------------------
 
-export const getHealth = () => fetchJson<HealthResponse>('/health');
-export const getDrivers = () => fetchJson<Driver[]>('/api/v1/drivers');
-export const getVehicles = () => fetchJson<Vehicle[]>('/api/v1/vehicles');
-export const getShipments = () => fetchJson<Shipment[]>('/api/v1/shipments');
-export const getRoutes = () => fetchJson<Route[]>('/api/v1/routes');
-export const getRoute = (routeId: string) => fetchJson<Route>(`/api/v1/routes/${routeId}`);
-export const getRouteStops = (routeId: string) =>
-  fetchJson<RouteStop[]>(`/api/v1/routes/${routeId}/stops`);
-export const getShipmentCustomer = (shipmentId: string) =>
-  fetchJson<Customer>(`/api/v1/shipments/${shipmentId}/customer`);
-export const getKpis = () => fetchJson<KpiSnapshot>('/api/v1/analytics/kpis');
-export const getOverview = () => fetchJson<AnalyticsOverview>('/api/v1/analytics/overview');
+export const getHealth = (token?: string) => fetchJson<HealthResponse>('/health', token);
+export const getDrivers = (token?: string) => fetchJson<Driver[]>('/api/v1/drivers', token);
+export const getVehicles = (token?: string) => fetchJson<Vehicle[]>('/api/v1/vehicles', token);
+export const getShipments = (token?: string) => fetchJson<Shipment[]>('/api/v1/shipments', token);
+export const getRoutes = (token?: string) => fetchJson<Route[]>('/api/v1/routes', token);
+export const getRoute = (routeId: string, token?: string) =>
+  fetchJson<Route>(`/api/v1/routes/${routeId}`, token);
+export const getRouteStops = (routeId: string, token?: string) =>
+  fetchJson<RouteStop[]>(`/api/v1/routes/${routeId}/stops`, token);
+export const getShipmentCustomer = (shipmentId: string, token?: string) =>
+  fetchJson<Customer>(`/api/v1/shipments/${shipmentId}/customer`, token);
+export const getKpis = (token?: string) => fetchJson<KpiSnapshot>('/api/v1/analytics/kpis', token);
+export const getOverview = (token?: string) =>
+  fetchJson<AnalyticsOverview>('/api/v1/analytics/overview', token);
 
 /** Latest known fleet positions + route progress (live tracking). */
-export const getFleetTracking = () => fetchJson<FleetDriverStatus[]>('/api/v1/tracking/fleet');
+export const getFleetTracking = (token?: string) =>
+  fetchJson<FleetDriverStatus[]>('/api/v1/tracking/fleet', token);
 
 /** Run the OR-Tools solver over the plannable shipments and active fleet. */
-export const createOptimizationJob = (body: OptimizationRunRequest = {}) =>
-  postJson<OptimizationRunResult>('/api/v1/optimization/jobs', body);
+export const createOptimizationJob = (body: OptimizationRunRequest = {}, token?: string) =>
+  postJson<OptimizationRunResult>('/api/v1/optimization/jobs', body, 30_000, token);
 
 /** Persist a completed run as routes + route stops (idempotent). */
-export const saveOptimizationJob = (jobId: string) =>
-  postJson<SaveOptimizationResult>(`/api/v1/optimization/jobs/${jobId}/save`);
+export const saveOptimizationJob = (jobId: string, token?: string) =>
+  postJson<SaveOptimizationResult>(`/api/v1/optimization/jobs/${jobId}/save`, undefined, 30_000, token);
 
 /** Upload a CSV manifest for validation. Runs in the browser; uploads get a longer timeout. */
 export async function uploadShipmentManifest(
   file: File,
-  options?: { persist?: boolean },
+  options?: { persist?: boolean; token?: string },
 ): Promise<ShipmentImportResult> {
   const form = new FormData();
   form.append('file', file);
@@ -325,6 +336,7 @@ export async function uploadShipmentManifest(
       method: 'POST',
       body: form,
       signal: AbortSignal.timeout(15_000),
+      headers: authHeaders(options?.token),
     });
   } catch (cause) {
     throw new ApiError(`API unreachable at ${API_BASE_URL}: ${String(cause)}`);

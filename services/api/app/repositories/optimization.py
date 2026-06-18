@@ -7,7 +7,7 @@ from datetime import date
 import asyncpg
 
 from app.db.postgres import postgres
-from app.repositories.base import eastern, eastern_or_none, parse_uuid
+from app.repositories.base import eastern, eastern_or_none, org_uuid, parse_uuid
 from app.schemas import (
     OptimizationJob,
     OptimizationJobResult,
@@ -53,16 +53,25 @@ def _to_job(row: asyncpg.Record) -> OptimizationJob:
     )
 
 
-async def list_jobs() -> list[OptimizationJob]:
-    rows = await postgres.fetch(_SELECT + "order by requested_at desc")
+async def list_jobs(org_id: str | None) -> list[OptimizationJob]:
+    rows = await postgres.fetch(
+        _SELECT
+        + "where ($1::uuid is null or organization_id = $1::uuid) order by requested_at desc",
+        org_uuid(org_id),
+    )
     return [_to_job(row) for row in rows]
 
 
-async def get_job(job_id: str) -> OptimizationJob | None:
+async def get_job(job_id: str, org_id: str | None) -> OptimizationJob | None:
     key = parse_uuid(job_id)
     if key is None:
         return None
-    rows = await postgres.fetch(_SELECT + "where id = $1", key)
+    org = org_uuid(org_id)
+    rows = await postgres.fetch(
+        _SELECT + "where id = $1 and ($2::uuid is null or organization_id = $2::uuid)",
+        key,
+        org,
+    )
     return _to_job(rows[0]) if rows else None
 
 
@@ -80,18 +89,21 @@ async def demo_dispatcher_id() -> uuid.UUID:
 
 async def create_job(
     requested_by: uuid.UUID,
+    org_id: str | None,
     shipment_ids: list[str],
     vehicle_ids: list[str],
 ) -> str:
     job_id: uuid.UUID = await postgres.fetchval(
         """
-        insert into optimization_jobs (status, requested_by, started_at, shipment_ids, vehicle_ids)
-        values ('running', $1, now(), $2, $3)
+        insert into optimization_jobs
+          (status, requested_by, started_at, shipment_ids, vehicle_ids, organization_id)
+        values ('running', $1, now(), $2, $3, $4)
         returning id
         """,
         requested_by,
         [uuid.UUID(s) for s in shipment_ids],
         [uuid.UUID(v) for v in vehicle_ids],
+        org_uuid(org_id),
     )
     return str(job_id)
 
@@ -127,16 +139,25 @@ async def fail_job(job_id: str, error_message: str) -> None:
     )
 
 
-async def existing_route_codes(route_ids: list[str]) -> list[str]:
+async def existing_route_codes(route_ids: list[str], org_id: str | None) -> list[str]:
+    org = org_uuid(org_id)
     rows = await postgres.fetch(
-        "select code from routes where id = any($1) order by code",
+        "select code from routes"
+        " where id = any($1) and ($2::uuid is null or organization_id = $2::uuid)"
+        " order by code",
         [uuid.UUID(r) for r in route_ids],
+        org,
     )
     return [row["code"] for row in rows]
 
 
-async def used_route_codes() -> set[str]:
-    rows = await postgres.fetch("select code from routes")
+async def used_route_codes(org_id: str | None) -> set[str]:
+    org = org_uuid(org_id)
+    rows = await postgres.fetch(
+        "select code from routes"
+        " where ($1::uuid is null or organization_id = $1::uuid)",
+        org,
+    )
     return {row["code"] for row in rows}
 
 
@@ -145,11 +166,13 @@ async def save_routes(
     result: OptimizationRunResult,
     route_codes: list[str],
     route_date: date,
+    org_id: str | None,
 ) -> tuple[list[str], int]:
     """Insert routes + route_stops for a solved job and mark shipments assigned.
 
     Runs in one transaction; returns (route_ids, shipments_assigned).
     """
+    org = org_uuid(org_id)
     route_ids: list[uuid.UUID] = []
     shipments_assigned = 0
 
@@ -160,8 +183,9 @@ async def save_routes(
                 """
                 insert into routes
                   (code, route_date, driver_id, vehicle_id, status, baseline_distance_mi,
-                   total_distance_mi, estimated_duration_minutes, start_time, end_time)
-                values ($1, $2, $3, $4, 'optimized', $5, $6, $7, $8, $9)
+                   total_distance_mi, estimated_duration_minutes, start_time, end_time,
+                   organization_id)
+                values ($1, $2, $3, $4, 'optimized', $5, $6, $7, $8, $9, $10)
                 returning id
                 """,
                 code,
@@ -173,6 +197,7 @@ async def save_routes(
                 route.duration_minutes,
                 route.start_time,
                 route.end_time,
+                org,
             )
             route_ids.append(route_id)
 

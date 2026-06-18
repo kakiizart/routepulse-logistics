@@ -18,10 +18,31 @@ from app.websocket import run_tracking_listener
 from app.workers.location_history import location_writer
 
 
+def _assert_production_config(settings) -> None:  # type: ignore[no-untyped-def]
+    """Fail fast before accepting traffic if required env vars are absent.
+
+    Only enforced outside local/dev so developers can run without Supabase
+    credentials (set AUTH_ENABLED=false in .env for that path).
+    """
+    if settings.environment in ("local", "dev"):
+        return
+    missing: list[str] = []
+    if not settings.auth_enabled:
+        missing.append("AUTH_ENABLED must not be false in staging/production")
+    if settings.auth_enabled and not settings.jwt_secret:
+        missing.append("JWT_SECRET")
+    if missing:
+        raise RuntimeError(
+            f"Required configuration missing for environment={settings.environment!r}: "
+            + ", ".join(missing)
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     settings = get_settings()
+    _assert_production_config(settings)
     if settings.database_enabled and await postgres.connect():
         # Drain GPS history inserts off the request path (one writer per process).
         location_writer.start()

@@ -10,6 +10,7 @@ import {
 import { type BadgeTone } from '@/components/StatusBadge';
 import { OPTIMIZATION } from '@/lib/demo-data';
 import { loadFleetData } from '@/lib/live-data';
+import { createServerClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Route Optimization — RoutePulse' };
 
@@ -30,7 +31,9 @@ const CONSTRAINT_EXTRAS: Record<string, { loadPct: number; shift: string; status
 };
 
 export default async function RouteOptimizationPage() {
-  const { liveRoutes, vehicles, kpis, live } = await loadFleetData();
+  const supabase = await createServerClient();
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  const { liveRoutes, vehicles, kpis, live } = await loadFleetData(session?.access_token);
   const kpi = kpis.values;
 
   // Pre-run metrics: savings KPIs and fleet inputs come from the API when it is

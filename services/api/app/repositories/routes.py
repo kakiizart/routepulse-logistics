@@ -7,7 +7,7 @@ from datetime import date
 import asyncpg
 
 from app.db.postgres import postgres
-from app.repositories.base import eastern, eastern_or_none, parse_uuid
+from app.repositories.base import eastern, eastern_or_none, org_uuid, parse_uuid
 from app.schemas import Route, RouteStatus, RouteStop
 
 _SELECT_ROUTES = """
@@ -60,34 +60,46 @@ async def _stops_by_route(route_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[Ro
 
 
 async def list_routes(
+    org_id: str | None,
     status: RouteStatus | None = None,
     route_date: date | None = None,
 ) -> list[Route]:
-    clauses: list[str] = []
-    params: list[object] = []
+    org = org_uuid(org_id)
+    params: list[object] = [org]
+    clauses = ["($1::uuid is null or organization_id = $1::uuid)"]
     if status is not None:
         params.append(status.value)
         clauses.append(f"status = ${len(params)}")
     if route_date is not None:
         params.append(route_date)
         clauses.append(f"route_date = ${len(params)}")
-    where = f"where {' and '.join(clauses)} " if clauses else ""
+    where = "where " + " and ".join(clauses) + " "
     rows = await postgres.fetch(_SELECT_ROUTES + where + "order by code", *params)
     stops = await _stops_by_route([row["id"] for row in rows])
     return [_to_route(row, stops.get(row["id"], [])) for row in rows]
 
 
-async def get_route(route_id: str) -> Route | None:
+async def get_route(route_id: str, org_id: str | None) -> Route | None:
     key = parse_uuid(route_id)
     if key is None:
         return None
-    rows = await postgres.fetch(_SELECT_ROUTES + "where id = $1", key)
+    org = org_uuid(org_id)
+    rows = await postgres.fetch(
+        _SELECT_ROUTES + "where id = $1 and ($2::uuid is null or organization_id = $2::uuid)",
+        key,
+        org,
+    )
     if not rows:
         return None
     stops = await _stops_by_route([key])
     return _to_route(rows[0], stops.get(key, []))
 
 
-async def latest_route_date() -> date | None:
-    value: date | None = await postgres.fetchval("select max(route_date) from routes")
+async def latest_route_date(org_id: str | None) -> date | None:
+    org = org_uuid(org_id)
+    value: date | None = await postgres.fetchval(
+        "select max(route_date) from routes"
+        " where ($1::uuid is null or organization_id = $1::uuid)",
+        org,
+    )
     return value
