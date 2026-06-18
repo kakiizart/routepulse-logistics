@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -17,6 +18,8 @@ from app.routers import api_router, health
 from app.websocket import run_tracking_listener
 from app.workers.location_history import location_writer
 
+logger = logging.getLogger(__name__)
+
 
 def _assert_production_config(settings) -> None:  # type: ignore[no-untyped-def]
     """Fail fast before accepting traffic if required env vars are absent.
@@ -31,6 +34,23 @@ def _assert_production_config(settings) -> None:  # type: ignore[no-untyped-def]
         missing.append("AUTH_ENABLED must not be false in staging/production")
     if settings.auth_enabled and not settings.jwt_secret:
         missing.append("JWT_SECRET")
+    # Localhost in CORS origins is a misconfiguration in any hosted environment.
+    # In staging this is a warning; in prod it blocks startup.
+    local_origins = [
+        o for o in settings.cors_origins if "localhost" in o or "127.0.0.1" in o
+    ]
+    if local_origins:
+        if settings.environment == "prod":
+            missing.append(
+                f"CORS_ORIGINS contains localhost entries in production: {local_origins}"
+            )
+        else:
+            logger.warning(
+                "CORS_ORIGINS contains localhost entries in %s: %s — "
+                "set CORS_ORIGINS to the real staging domain before launch.",
+                settings.environment,
+                local_origins,
+            )
     if missing:
         raise RuntimeError(
             f"Required configuration missing for environment={settings.environment!r}: "

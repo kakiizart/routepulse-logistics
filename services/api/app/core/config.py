@@ -2,8 +2,10 @@
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ALLOWED_JWT_ALGORITHMS: frozenset[str] = frozenset({"HS256", "RS256", "ES256"})
 
 
 class Settings(BaseSettings):
@@ -67,6 +69,16 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     # Supabase tokens always carry aud="authenticated".
     jwt_audience: str = "authenticated"
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def _jwt_algorithm_must_be_safe(cls, v: str) -> str:
+        if v not in _ALLOWED_JWT_ALGORITHMS:
+            raise ValueError(
+                f"jwt_algorithm must be one of {sorted(_ALLOWED_JWT_ALGORITHMS)}; "
+                f"got {v!r}. The 'none' algorithm is never permitted."
+            )
+        return v
 
     # Set false to disable JWT verification entirely (local dev / CI).
     # When false, every request is treated as the dev_auth_* principal below.

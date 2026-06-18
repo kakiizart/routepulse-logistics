@@ -231,6 +231,62 @@ async def get_principal(
 
 
 # --------------------------------------------------------------------------- #
+# WebSocket / non-Depends authentication                                        #
+# --------------------------------------------------------------------------- #
+
+
+async def resolve_principal_from_token(token: str | None) -> Principal:
+    """Resolve a Principal from a raw bearer token string.
+
+    Mirrors the logic of get_principal but without FastAPI Depends so it can be
+    called from WebSocket handlers where the standard dependency injection is
+    unavailable.  Raises HTTPException on auth failure — callers should close
+    the WebSocket with code 1008 and return.
+    """
+    settings = get_settings()
+
+    if not settings.auth_enabled:
+        return Principal(
+            user_id=settings.dev_auth_user_id,
+            org_id=settings.dev_auth_org_id,
+            role=UserRole(settings.dev_auth_role),
+        )
+
+    if token is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if settings.service_account_key and token == settings.service_account_key:
+        return Principal(
+            user_id="service-account",
+            org_id=None,
+            role=UserRole.ADMIN,
+            is_service_account=True,
+        )
+
+    try:
+        claims = _decode_jwt(token)
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has expired.",
+        )
+    except jwt.InvalidTokenError as exc:
+        logger.debug("WS JWT rejected: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token.",
+        )
+
+    user_id: str = claims["sub"]
+    org_id, role, driver_id = await _resolve_membership(user_id, None)
+    return Principal(user_id=user_id, org_id=org_id, role=role, driver_id=driver_id)
+
+
+# --------------------------------------------------------------------------- #
 # RBAC dependencies                                                             #
 # --------------------------------------------------------------------------- #
 
