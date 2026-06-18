@@ -83,11 +83,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     settings = get_settings()
 
+    # Disable the interactive docs UI in staging/prod. They expose internal
+    # schema details and are unnecessary when the API is consumed by known clients.
+    _is_hosted = settings.environment not in ("local", "dev")
     app = FastAPI(
         title="RoutePulse API",
         version=__version__,
         description="Last-mile logistics intelligence backend.",
         lifespan=lifespan,
+        docs_url=None if _is_hosted else "/docs",
+        redoc_url=None if _is_hosted else "/redoc",
+        openapi_url=None if _is_hosted else "/openapi.json",
     )
 
     app.add_middleware(

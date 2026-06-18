@@ -276,3 +276,60 @@ The risk is lower than it appears in the CVE list. **Remediation path:** upgrade
 | Low advisory | various | LOW | No — build toolchain | ACCEPTABLE |
 
 All remaining 4 findings are in Expo mobile **build-time** toolchain transitive dependencies. None are in production runtime code. They represent real supply-chain risks but cannot be directly exploited in a deployed RoutePulse application.
+
+---
+
+## Task 19 Sign-Off
+
+**Date:** 2026-06-17  
+**Auditor:** Task 19 automated review  
+**Test baseline:** 96 passed → **106 passed** (+10 new tests), 26 skipped (DB-gated RLS tests)
+
+### What Was Audited
+
+| Area | Method |
+|------|--------|
+| JWT validation (audience, algorithm, claims) | Code review of `app/core/auth.py` + `app/core/config.py` |
+| RLS policies (14 tables) | Code review of `supabase/migrations/0005_rls.sql` + existing `test_rls.py` |
+| RBAC route protection (all 11 routers) | Code review of `app/routers/*.py` |
+| SQL injection (all repositories) | Code review of `app/repositories/*.py` |
+| CORS configuration | Code review of `app/main.py` |
+| Startup production guard | Code review + logic tracing |
+| Python dependencies | `pip-audit 2.10.1` against `requirements.txt` |
+| JavaScript dependencies | `pnpm audit` against `pnpm-lock.yaml` |
+| Next.js middleware auth | Code review of `apps/web/middleware.ts` |
+| Deployment checklist | Line-by-line verification against actual implementation |
+
+### What Was Fixed
+
+| Fix | File(s) | Risk |
+|-----|---------|------|
+| WebSocket `/ws/dispatch/live-tracking` requires authentication | `app/routers/ws.py`, `app/core/auth.py` | MEDIUM-HIGH |
+| JWT algorithm pinned to allowlist (blocks "none" via env) | `app/core/config.py` | LOW |
+| Startup guard blocks localhost in CORS_ORIGINS in production | `app/main.py` | LOW |
+| Swagger UI disabled in staging/prod environments | `app/main.py` | LOW |
+| `python-multipart` upgraded 0.0.20 → 0.0.31 (6 CVEs) | `requirements.txt` | MEDIUM |
+| `PyJWT` upgraded 2.9.0 → 2.13.0 (8 CVEs) | `requirements.txt` | HIGH |
+| `next` upgraded 15.1.3 → 15.5.18 (2 critical + 8 high CVEs) | `apps/web/package.json` | CRITICAL/HIGH |
+
+### Known Gaps and Rationale
+
+| Gap | Risk | Why Acceptable Now |
+|-----|------|--------------------|
+| `starlette 0.41.3` — 8 CVEs, needs 1.x | MEDIUM | Requires major FastAPI upgrade. API runs behind typed routing + explicit RBAC. Exploitability requires crafted raw requests that bypass application-layer validation. Remediation path: upgrade FastAPI to 0.120+, test, re-audit. |
+| Expo mobile build toolchain — 4 moderate/low CVEs | LOW | All in build-time tools (postcss, uuid in Xcode plugin, js-yaml). Not present in the built app bundle; not runtime code. |
+| Error tracking (Sentry) — not wired | OPS | Observability gap, not a security vulnerability. CI/CD task. |
+| Uptime alerting — not configured | OPS | Operations gap. Depends on hosting provider choice (Fly.io / Vercel). |
+| Restore procedure — not end-to-end tested | OPS | `backup.sh` and Supabase PITR are documented. Must be verified before first production traffic. |
+| Demo `/auth/login` issues fake tokens | INFO | Explicitly demo-only. Startup guard ensures `AUTH_ENABLED=true` in prod, so fake tokens are always rejected by `_decode_jwt()`. Endpoint should be removed or replaced when real Supabase auth is fully wired. |
+| Cross-tenant isolation — unit tests use fixture data | INFO | Full cross-tenant isolation is verified at the DB layer by `test_rls.py` (17 tests, skip when DB not running). API-layer org scoping is verified by RBAC tests (driver sees only own data). The RLS tests are the authoritative coverage. |
+
+### Final State
+
+- **Critical vulnerabilities:** 0 (2 fixed)
+- **High vulnerabilities:** 0 (8+ fixed)
+- **Moderate/Low vulnerabilities:** 4 (all in Expo build toolchain, not runtime)
+- **Test suite:** 106 passing, 0 failing
+- **Auth:** JWT verified on all data routes and WebSocket; algorithm allowlisted; audience required
+- **RLS:** All 14 tables covered, all INSERT/UPDATE WITH CHECK verified
+- **Verdict:** Ready for staging deployment with operator env vars set. Not production-ready until error tracking, restore test, and starlette upgrade are resolved.

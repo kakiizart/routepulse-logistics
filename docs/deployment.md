@@ -61,45 +61,51 @@ directly by the services.
 
 ## Production readiness checklist
 
+> **Task 19 audit (2026-06-17):** Items marked ✅ are verified as implemented in code or
+> config. Items marked ⚙️ require operator action at deploy time. Items marked ❌ are
+> not yet implemented. Items marked ⚠️ are partially implemented.
+
 Run through this before promoting any deployment to production or staging.
 
 ### Infrastructure
-- [ ] `ENVIRONMENT` set to `staging` or `prod` — activates startup guards
-- [ ] `AUTH_ENABLED=true` and `JWT_SECRET` populated from Supabase
-- [ ] `CORS_ORIGINS` restricted to the actual domain(s) — not `localhost`
-- [ ] `DATABASE_URL` and `REDIS_URL` point to managed services, not Docker containers
-- [ ] `LOG_JSON=true` so container logs are structured for aggregation
-- [ ] `SERVICE_ACCOUNT_KEY` set and kept out of source control
+- ✅ `ENVIRONMENT` set to `staging` or `prod` — `_assert_production_config` in `app/main.py` enforces this
+- ✅ `AUTH_ENABLED=true` and `JWT_SECRET` populated from Supabase — startup guard blocks empty secret
+- ✅ `CORS_ORIGINS` restricted to the actual domain(s) — startup guard now warns (staging) / blocks (prod) on localhost origins
+- ✅ `DATABASE_URL` and `REDIS_URL` configurable — defaults to Docker, override at deploy time; ⚙️ operator must set production values
+- ✅ `LOG_JSON=true` — supported via config; ⚙️ operator must set in deployment environment
+- ✅ `SERVICE_ACCOUNT_KEY` — supported and out of source control; ⚙️ operator must set and rotate in prod
 
 ### Database
-- [ ] Migrations applied in order: `0001` → `0002` → `0003` → `0004` → `0005`
-- [ ] Erie demo seed **NOT** loaded in production (fixture data only)
-- [ ] Automated backups configured (Supabase PITR on Pro, or scheduled `backup.sh`)
-- [ ] Restore procedure tested at least once before first production traffic
+- ✅ Migrations exist in order: `supabase/migrations/0001` → `0002` → `0003` → `0004` → `0005`; ⚙️ operator must apply on first deploy
+- ⚙️ Erie demo seed **NOT** loaded in production — no code guard; operator must skip `supabase/seed.sql` in production
+- ⚠️ Automated backups — `services/api/scripts/backup.sh` exists for local/self-hosted; ⚙️ Supabase PITR must be enabled on the Pro plan
+- ❌ Restore procedure tested — documented in deployment.md but not yet verified end-to-end
 
 ### Security
-- [ ] Supabase RLS policies active — `tests/test_rls.py` passes against the live DB
-- [ ] `/docs` (Swagger UI) disabled in production: set `docs_url=None` in `create_app()`
-- [ ] JWT audience locked to `"authenticated"` (`jwt_audience` setting)
-- [ ] Mapbox tokens scoped to allowed URLs (Mapbox access-token restrictions)
+- ✅ Supabase RLS policies — 14 tables in `supabase/migrations/0005_rls.sql`; `test_rls.py` verifies them against the live DB (requires Docker stack)
+- ✅ `/docs` (Swagger UI) disabled in staging/prod — implemented in `app/main.py` `create_app()` via `docs_url=None` when `environment not in (local, dev)`
+- ✅ JWT audience locked to `"authenticated"` — `jwt_audience` setting verified in `_decode_jwt()`
+- ✅ JWT algorithm pinned — `field_validator` on `jwt_algorithm` blocks non-allowlist values including "none" (Task 19 fix)
+- ✅ WebSocket `/ws/dispatch/live-tracking` requires auth — `?token=` query param enforced, org-scoped data (Task 19 fix)
+- ⚙️ Mapbox tokens — must be scoped to allowed URLs in the Mapbox dashboard (operator action)
 
 ### Health & observability
-- [ ] Container liveness probe hits `GET /health/live` (always 200 while process is up)
-- [ ] Container readiness probe hits `GET /health` (returns 503 when DB unreachable)
-- [ ] Structured logs (`LOG_JSON=true`) flowing into aggregator (Datadog, Grafana Loki, etc.)
-- [ ] Uptime alert configured on `GET /health`
-- [ ] Error tracking DSN configured (Sentry or equivalent) in API and web
+- ✅ Container liveness probe — `GET /health/live` always 200; wired in `infra/docker-compose.yml` healthcheck
+- ✅ Container readiness probe — `GET /health` returns 503 when DB unreachable; pings Postgres and Redis
+- ✅ Structured JSON logs — `LOG_JSON=true` supported; ⚙️ operator must set and connect to aggregator
+- ❌ Uptime alert — not yet configured (requires external alerting service)
+- ❌ Error tracking DSN — Sentry or equivalent not yet wired in API or web code
 
 ### Web (Vercel / Next.js)
-- [ ] `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set
-- [ ] `NEXT_PUBLIC_API_BASE_URL` points to production API
-- [ ] `NEXT_PUBLIC_MAPBOX_TOKEN` set with URL restrictions
+- ⚙️ `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` — required; web middleware bypasses auth when empty
+- ⚙️ `NEXT_PUBLIC_API_BASE_URL` points to production API
+- ⚙️ `NEXT_PUBLIC_MAPBOX_TOKEN` set with URL restrictions
 
 ### Mobile (Expo EAS)
-- [ ] `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` set
-- [ ] `EXPO_PUBLIC_AUTH_ENABLED=true` (never `false` in production builds)
-- [ ] `EXPO_PUBLIC_API_BASE_URL` points to production API (not `localhost`)
-- [ ] `EXPO_PUBLIC_MAPBOX_TOKEN` set
+- ⚙️ `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` set
+- ⚙️ `EXPO_PUBLIC_AUTH_ENABLED=true` — must not be `false` in production builds
+- ⚙️ `EXPO_PUBLIC_API_BASE_URL` points to production API (not `localhost`)
+- ⚙️ `EXPO_PUBLIC_MAPBOX_TOKEN` set
 
 ## Database backup & recovery
 
