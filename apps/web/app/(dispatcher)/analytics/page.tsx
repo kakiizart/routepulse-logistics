@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ActionBar } from '@/components/ActionBar';
 import { Button } from '@/components/Button';
-import { BarChartPlaceholder, ChartCard, LineChartPlaceholder } from '@/components/ChartCard';
+import { AnalyticsTimeSeriesCharts } from '@/components/AnalyticsTimeSeriesCharts';
 import { DataTable } from '@/components/DataTable';
 import { Icon } from '@/components/icons';
 import { InsightCard } from '@/components/InsightCard';
@@ -121,61 +121,8 @@ export default async function AnalyticsPage() {
         />
       </div>
 
-      {/* Charts */}
-      <div className="mt-6 grid gap-6 xl:grid-cols-[3fr_2fr]">
-        <ChartCard
-          title="On-Time Delivery Rate"
-          headerRight={
-            <div className="flex rounded-md border border-slate-200 p-0.5" role="group" aria-label="Chart granularity">
-              {['Daily', 'Weekly', 'Monthly'].map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  aria-pressed={g === 'Daily'}
-                  className={`rounded px-2.5 py-1 text-xs font-semibold ${
-                    g === 'Daily' ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  {g}
-                </button>
-              ))}
-            </div>
-          }
-        >
-          <p className="mb-3">
-            <span className="block text-xs text-slate-500">Current Avg</span>
-            <span className="tnum text-xl font-bold text-slate-900">93.2%</span>
-          </p>
-          <LineChartPlaceholder
-            label="On-time delivery rate over the last 30 days, averaging 93.2 percent"
-            points={[91.2, 92.4, 93.1, 94.0, 92.1, 95.6, 96.4, 93.8, 92.9, 94.6]}
-            yLabels={['100%', '95%', '90%', '85%']}
-            xLabels={['May 11', 'May 18', 'May 25', 'Jun 1', 'Jun 8']}
-          />
-        </ChartCard>
-
-        <ChartCard title="Miles Saved by Week">
-          <div className="mb-3 flex items-baseline justify-between">
-            <p>
-              <span className="block text-xs text-slate-500">Total Saved</span>
-              <span className="tnum text-xl font-bold text-slate-900">1,284 mi</span>
-            </p>
-            <p className="text-right">
-              <span className="block text-xs text-slate-500">Fuel Savings</span>
-              <span className="tnum text-xl font-bold text-emerald-600">$2,186</span>
-            </p>
-          </div>
-          <BarChartPlaceholder
-            label="Miles saved per week over the last four weeks"
-            bars={[
-              { label: 'Week 1', value: 268 },
-              { label: 'Week 2', value: 312 },
-              { label: 'Week 3', value: 420, highlight: true },
-              { label: 'Week 4', value: 284 },
-            ]}
-          />
-        </ChartCard>
-      </div>
+      {/* Charts — live time-series fetched client-side */}
+      <AnalyticsTimeSeriesCharts />
 
       {/* Tables */}
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
