@@ -44,9 +44,9 @@ const STOPS: Stop[] = [
 ];
 
 /**
- * Static SVG stand-in for the Mapbox canvas (no backend yet): stylized Erie
- * street grid, Presque Isle Bay, route polylines, truck/stop/depot markers.
- * Real map integration replaces this in a later phase.
+ * Static SVG fallback rendered when NEXT_PUBLIC_MAPBOX_TOKEN is not set or
+ * Mapbox GL fails to load. Stylized Erie street grid, Presque Isle Bay,
+ * route polylines, truck/stop/depot markers.
  */
 export function MapPlaceholder({
   variant = 'light',

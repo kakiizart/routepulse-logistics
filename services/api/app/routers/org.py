@@ -12,6 +12,7 @@ from app.schemas.org import OrgOut
 
 router = APIRouter(prefix="/org", tags=["org"])
 
+# Demo fallback — replace with real DB query when Postgres is available.
 _SAMPLE_ORG = OrgOut(
     id="c0000000-0000-4000-a000-000000000001",
     name="Erie Distribution Hub",

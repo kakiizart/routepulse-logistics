@@ -91,6 +91,7 @@ Key variables:
 | `services/api/.env` | `AUTH_ENABLED` | `false` | Skip JWT in local dev |
 | `services/api/.env` | `JWT_SECRET` | _(empty)_ | Required in production |
 | `apps/web/.env.local` | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8000` | Points web at the API |
+| `apps/web/.env.local` | `NEXT_PUBLIC_MAPBOX_TOKEN` | _(empty)_ | `pk.…` token from mapbox.com — leave empty for demo map |
 | `apps/mobile/.env.local` | `EXPO_PUBLIC_API_BASE_URL` | `http://localhost:8000` | Use LAN IP for physical device |
 
 ### 2 — Start the full stack
