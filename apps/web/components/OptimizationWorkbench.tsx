@@ -5,7 +5,7 @@ import { ActionBar } from '@/components/ActionBar';
 import { Button, buttonClasses } from '@/components/Button';
 import { DataTable } from '@/components/DataTable';
 import { Icon } from '@/components/icons';
-import { MapPlaceholder, MapZoomControls } from '@/components/MapPlaceholder';
+import { MapView } from '@/components/MapView';
 import { MetricCard } from '@/components/MetricCard';
 import { Panel } from '@/components/Panel';
 import { RouteCard } from '@/components/RouteCard';
@@ -439,9 +439,7 @@ export function OptimizationWorkbench({
           </div>
 
           <Panel bodyClassName="p-3">
-            <MapPlaceholder variant="dark" className="h-[330px]" legendTitle="Stop Status">
-              <MapZoomControls />
-            </MapPlaceholder>
+            <MapView className="h-[330px]" />
           </Panel>
 
           <Panel

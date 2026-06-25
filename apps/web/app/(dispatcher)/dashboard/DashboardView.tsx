@@ -6,7 +6,8 @@ import { Button } from '@/components/Button';
 import { DataSourceNotice } from '@/components/DataSourceNotice';
 import { DataTable } from '@/components/DataTable';
 import { Icon } from '@/components/icons';
-import { MapPlaceholder, MapZoomControls, SegmentedControl } from '@/components/MapPlaceholder';
+import { SegmentedControl } from '@/components/MapPlaceholder';
+import { MapView } from '@/components/MapView';
 import { MetricCard } from '@/components/MetricCard';
 import { PageHeader } from '@/components/PageHeader';
 import { Panel } from '@/components/Panel';
@@ -117,9 +118,7 @@ export function DashboardView({ liveRoutes, scheduledRoutes, kpis, overview, liv
           headerRight={<SegmentedControl options={['Street', 'Satellite', 'Hybrid']} active="Street" />}
           bodyClassName="p-3"
         >
-          <MapPlaceholder className="h-[380px]">
-            <MapZoomControls />
-          </MapPlaceholder>
+          <MapView className="h-[380px]" />
         </Panel>
 
         <div className="flex flex-col gap-4">
