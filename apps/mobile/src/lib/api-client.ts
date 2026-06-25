@@ -13,7 +13,7 @@
  * ApiError with status 401 means the token has expired or been revoked;
  * callers (driver-data) should sign the user out when they see it.
  */
-import type { DeliveryPriority, Driver, RouteStatus } from '@routepulse/shared';
+import type { DeliveryPriority, Driver, RouteStatus, Shipment, Vehicle } from '@routepulse/shared';
 import { API_BASE_URL, API_TIMEOUT_MS } from './config';
 
 // ---------------------------------------------------------------------------
@@ -212,3 +212,9 @@ export const postDriverLocation = (
  */
 export const getDriverLocation = (driverId: string, token?: string) =>
   request<DriverLocationResponse>(`/api/v1/tracking/drivers/${driverId}`, { token });
+
+export const getShipments = (token?: string) =>
+  request<Shipment[]>('/api/v1/shipments', { token });
+
+export const getVehicles = (token?: string) =>
+  request<Vehicle[]>('/api/v1/vehicles', { token });

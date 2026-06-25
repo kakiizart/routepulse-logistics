@@ -18,4 +18,8 @@ config.resolver.nodeModulesPaths = [
   path.resolve(workspaceRoot, 'node_modules'),
 ];
 
+// Exclude Next.js build output — its route-group paths contain characters
+// (e.g. `?`) that are invalid on Windows and crash Metro's FallbackWatcher.
+config.resolver.blockList = /apps[/\\]web[/\\]\.next[/\\].*/;
+
 module.exports = config;

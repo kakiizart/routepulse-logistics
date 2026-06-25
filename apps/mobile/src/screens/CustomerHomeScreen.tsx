@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '../components/customer/Text';
 import { Avatar } from '../components/customer/Avatar';
 import { IconBtn } from '../components/customer/IconBtn';
@@ -8,11 +8,72 @@ import { Shell } from '../components/customer/Shell';
 import { Stepper } from '../components/customer/Stepper';
 import { C } from '../components/customer/tokens';
 import { Icon } from '../components/Icon';
+import { getShipments } from '../lib/api-client';
+import { useAuth } from '../lib/auth';
 import { useNavigation } from '../navigation';
+import type { ShipmentStatus } from '@routepulse/shared';
+
+interface LiveTracking {
+  id: string;
+  statusLabel: string;
+  tone: 'blue' | 'green' | 'gray';
+  step: number;
+  recentId: string | null;
+}
+
+function trackingStep(s: ShipmentStatus): number {
+  if (s === 'delivered') return 2;
+  if (s === 'in_transit' || s === 'assigned') return 1;
+  return 0;
+}
+
+function trackingTone(s: ShipmentStatus): 'blue' | 'green' | 'gray' {
+  if (s === 'delivered') return 'green';
+  if (s === 'in_transit' || s === 'assigned') return 'blue';
+  return 'gray';
+}
+
+function trackingLabel(s: ShipmentStatus): string {
+  if (s === 'delivered') return 'Delivered';
+  if (s === 'in_transit' || s === 'assigned') return 'In Transit';
+  return 'Pending';
+}
 
 export function CustomerHomeScreen() {
   const { navigate } = useNavigation();
+  const { accessToken } = useAuth();
   const [hidden, setHidden] = useState(false);
+  const [liveTracking, setLiveTracking] = useState<LiveTracking | null>(null);
+  const [trackingLoading, setTrackingLoading] = useState(true);
+
+  useEffect(() => {
+    getShipments(accessToken ?? undefined)
+      .then((data) => {
+        const active = data.find(
+          (s) => s.status === 'in_transit' || s.status === 'assigned',
+        ) ?? data.find((s) => s.status === 'pending');
+        const recent = data.find((s) => s.status === 'delivered');
+        if (active) {
+          setLiveTracking({
+            id: active.trackingNumber,
+            statusLabel: trackingLabel(active.status),
+            tone: trackingTone(active.status),
+            step: trackingStep(active.status),
+            recentId: recent?.trackingNumber ?? null,
+          });
+        }
+      })
+      .catch(() => {
+        // keep null → render falls back to fixture values
+      })
+      .finally(() => setTrackingLoading(false));
+  }, [accessToken]);
+
+  const trackingId = liveTracking?.id ?? 'RP-327-P21';
+  const pillLabel = liveTracking?.statusLabel ?? 'In Transit';
+  const pillTone = liveTracking?.tone ?? 'blue';
+  const stepperStep = liveTracking?.step ?? 1;
+  const recentId = liveTracking?.recentId ?? 'RP-401-A36';
 
   return (
     <Shell activeTab="customerHome">
@@ -96,28 +157,36 @@ export function CustomerHomeScreen() {
         onPress={() => navigate('shipmentDetails')}
         accessibilityRole="button"
       >
-        <View style={styles.trackingHead}>
-          <View>
-            <Text style={styles.trackingIdLabel}>Tracking ID:</Text>
-            <Text style={styles.trackingId}>RP-327-P21</Text>
+        {trackingLoading ? (
+          <View style={styles.trackingLoader}>
+            <ActivityIndicator size="small" color={C.ink} />
           </View>
-          <Pill label="In Transit" tone="blue" />
-        </View>
-        <View style={styles.routeRow}>
-          <View>
-            <Text style={styles.routeLabel}>From:</Text>
-            <Text style={styles.routeCity}>15, Idumota RD</Text>
-            <Text style={styles.routeDate}>16 Jan 2026</Text>
-          </View>
-          <View style={styles.routeRight}>
-            <Text style={styles.routeLabel}>To:</Text>
-            <Text style={styles.routeCity}>21, Ikeja Lagos</Text>
-            <Text style={styles.routeDate}>25 Jan 2026 (EST)</Text>
-          </View>
-        </View>
-        <View style={styles.stepperWrap}>
-          <Stepper activeStep={1} />
-        </View>
+        ) : (
+          <>
+            <View style={styles.trackingHead}>
+              <View>
+                <Text style={styles.trackingIdLabel}>Tracking ID:</Text>
+                <Text style={styles.trackingId}>{trackingId}</Text>
+              </View>
+              <Pill label={pillLabel} tone={pillTone} />
+            </View>
+            <View style={styles.routeRow}>
+              <View>
+                <Text style={styles.routeLabel}>From:</Text>
+                <Text style={styles.routeCity}>15, Idumota RD</Text>
+                <Text style={styles.routeDate}>16 Jan 2026</Text>
+              </View>
+              <View style={styles.routeRight}>
+                <Text style={styles.routeLabel}>To:</Text>
+                <Text style={styles.routeCity}>21, Ikeja Lagos</Text>
+                <Text style={styles.routeDate}>25 Jan 2026 (EST)</Text>
+              </View>
+            </View>
+            <View style={styles.stepperWrap}>
+              <Stepper activeStep={stepperStep} />
+            </View>
+          </>
+        )}
       </Pressable>
 
       {/* Recent activities */}
@@ -131,7 +200,7 @@ export function CustomerHomeScreen() {
         <View style={styles.recentTop}>
           <View>
             <Text style={styles.trackingIdLabel}>Tracking ID:</Text>
-            <Text style={styles.recentId}>RP-401-A36</Text>
+            <Text style={styles.recentId}>{recentId}</Text>
           </View>
           <View style={styles.recentRight}>
             <Text style={styles.trackingIdLabel}>Item:</Text>
@@ -232,6 +301,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     marginBottom: 22,
   },
+  trackingLoader: { alignItems: 'center', paddingVertical: 24 },
   trackingHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   trackingIdLabel: { fontSize: 11.5, color: C.muted },
   trackingId: { fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 2 },

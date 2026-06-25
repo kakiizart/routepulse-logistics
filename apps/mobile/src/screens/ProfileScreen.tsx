@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../components/customer/Text';
 import { Avatar } from '../components/customer/Avatar';
 import { Shell } from '../components/customer/Shell';
 import { C } from '../components/customer/tokens';
 import { Icon, type IconName } from '../components/Icon';
+import { getShipments } from '../lib/api-client';
+import { useAuth } from '../lib/auth';
 import { useNavigation } from '../navigation';
 
 type GroupItem = [IconName, string];
@@ -27,7 +29,7 @@ const GROUPS: SettingsGroup[] = [
   ]],
 ];
 
-const STATS: [string, string][] = [
+const FIXTURE_STATS: [string, string][] = [
   ['24', 'Shipments'],
   ['2', 'In transit'],
   ['21', 'Delivered'],
@@ -35,6 +37,26 @@ const STATS: [string, string][] = [
 
 export function ProfileScreen() {
   const { navigate } = useNavigation();
+  const { accessToken } = useAuth();
+  const [stats, setStats] = useState<[string, string][]>(FIXTURE_STATS);
+
+  useEffect(() => {
+    getShipments(accessToken ?? undefined)
+      .then((data) => {
+        const inTransit = data.filter(
+          (s) => s.status === 'in_transit' || s.status === 'assigned',
+        ).length;
+        const delivered = data.filter((s) => s.status === 'delivered').length;
+        setStats([
+          [String(data.length), 'Shipments'],
+          [String(inTransit), 'In transit'],
+          [String(delivered), 'Delivered'],
+        ]);
+      })
+      .catch(() => {
+        // keep FIXTURE_STATS
+      });
+  }, [accessToken]);
 
   return (
     <Shell activeTab="profile">
@@ -57,7 +79,7 @@ export function ProfileScreen() {
 
       {/* Stats */}
       <View style={styles.statsCard}>
-        {STATS.map(([n, l], i) => (
+        {stats.map(([n, l], i) => (
           <View key={l} style={[styles.stat, i > 0 && styles.statBorder]}>
             <Text style={styles.statValue}>{n}</Text>
             <Text style={styles.statLabel}>{l}</Text>
