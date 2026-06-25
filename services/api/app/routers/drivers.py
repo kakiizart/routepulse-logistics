@@ -4,13 +4,35 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.core.auth import Principal, get_principal, require_driver
+from app.core.auth import Principal, get_principal, require_dispatcher_or_admin, require_driver
+from app.db.fixtures import SAMPLE_DRIVERS
+from app.db.postgres import postgres
+from app.repositories.drivers import DuplicateDriverEmailError
 from app.schemas import Driver, DriverLocation, DriverStatus, LocationUpdateRequest
+from app.schemas.driver import CreateDriverRequest
 from app.schemas.enums import UserRole
 from app.services import drivers as driver_service
 from app.services import tracking as tracking_service
 
 router = APIRouter(prefix="/drivers", tags=["drivers"])
+
+
+@router.post("", response_model=Driver, status_code=status.HTTP_201_CREATED)
+async def create_driver(
+    body: CreateDriverRequest,
+    principal: Annotated[Principal, Depends(require_dispatcher_or_admin)],
+) -> Driver:
+    if not postgres.available:
+        if any(d.email == body.email for d in SAMPLE_DRIVERS):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail=f"A driver with email {body.email!r} already exists.",
+            )
+        return await driver_service.create_driver(body, principal.org_id)
+    try:
+        return await driver_service.create_driver(body, principal.org_id)
+    except DuplicateDriverEmailError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[Driver])

@@ -7,6 +7,7 @@ from app.routers import (
     auth,
     drivers,
     optimization,
+    org,
     routes,
     shipments,
     stops,
@@ -17,6 +18,7 @@ from app.routers import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
+api_router.include_router(org.router)
 api_router.include_router(drivers.router)
 api_router.include_router(vehicles.router)
 api_router.include_router(shipments.router)

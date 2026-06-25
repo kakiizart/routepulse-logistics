@@ -9,14 +9,6 @@ import { createServerClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Live Tracking — RoutePulse' };
 
-/** Pre-connection event feed (replaced by live pings once the socket opens). */
-const INITIAL_EVENTS = [
-  { time: '10:42:15', body: 'Truck 04 completed stop #12 (proof of delivery captured).' },
-  { time: '10:40:02', body: 'Truck 18 location ping received.' },
-  { time: '10:38:45', body: 'Truck 21 alert created: route deviation.' },
-  { time: '10:36:10', body: 'Truck 12 departed Erie Dental Group.' },
-];
-
 export default async function LiveTrackingPage() {
   const supabase = await createServerClient();
   const session = supabase ? (await supabase.auth.getSession()).data.session : null;
@@ -92,7 +84,7 @@ export default async function LiveTrackingPage() {
         />
       </div>
 
-      <LiveTrackingBoard initialRoutes={initialRoutes} initialEvents={INITIAL_EVENTS} />
+      <LiveTrackingBoard initialRoutes={initialRoutes} />
     </>
   );
 }

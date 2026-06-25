@@ -1,10 +1,13 @@
-"""Driver reads from Postgres."""
+"""Driver reads and writes for Postgres."""
+
+import uuid
 
 import asyncpg
 
 from app.db.postgres import postgres
 from app.repositories.base import org_uuid, parse_uuid
 from app.schemas import Driver, DriverStatus
+from app.schemas.driver import CreateDriverRequest
 
 _SELECT = """
 select id, full_name, email, phone, status, vehicle_id, hired_on,
@@ -49,3 +52,30 @@ async def get_driver(driver_id: str, org_id: str | None) -> Driver | None:
         org,
     )
     return _to_driver(rows[0]) if rows else None
+
+
+async def create_driver(body: CreateDriverRequest, org_id: str | None) -> Driver:
+    org = org_uuid(org_id)
+    try:
+        rows = await postgres.fetch(
+            """
+            INSERT INTO drivers (organization_id, full_name, email, phone, status,
+                                  hired_on, on_time_rate_pct, avg_stops_per_hour)
+            VALUES ($1, $2, $3, $4, 'available', CURRENT_DATE, 0, 0)
+            RETURNING id, full_name, email, phone, status, vehicle_id,
+                      hired_on, on_time_rate_pct, avg_stops_per_hour
+            """,
+            org,
+            body.name,
+            body.email,
+            body.phone,
+        )
+    except asyncpg.UniqueViolationError as exc:
+        raise DuplicateDriverEmailError(body.email) from exc
+    return _to_driver(rows[0])
+
+
+class DuplicateDriverEmailError(Exception):
+    def __init__(self, email: str) -> None:
+        super().__init__(f"A driver with email {email!r} already exists.")
+        self.email = email

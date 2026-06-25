@@ -22,14 +22,16 @@ export function AlertCard({
   body,
   meta,
   actions,
+  onAction,
 }: {
   severity: AlertSeverity;
   title: string;
   badge: string;
   body: React.ReactNode;
   /** Optional label/value pairs (e.g. ETA / Driver). */
-  meta?: { label: string; value: string }[];
-  actions?: { label: string; primary?: boolean }[];
+  meta?: { label: string; value: string }[] | undefined;
+  actions?: { label: string; primary?: boolean }[] | undefined;
+  onAction?: ((label: string) => void) | undefined;
 }) {
   return (
     <article
@@ -59,7 +61,7 @@ export function AlertCard({
       {actions?.length ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {actions.map((a) => (
-            <Button key={a.label} size="sm" variant={a.primary ? 'primary' : 'ghost'}>
+            <Button key={a.label} size="sm" variant={a.primary ? 'primary' : 'ghost'} onClick={() => onAction?.(a.label)}>
               {a.label}
             </Button>
           ))}

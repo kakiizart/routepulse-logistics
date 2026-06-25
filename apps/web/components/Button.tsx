@@ -37,12 +37,14 @@ export function Button({
   className = '',
   children,
   disabled,
+  onClick,
   ...aria
-}: CommonProps & { disabled?: boolean }) {
+}: CommonProps & { disabled?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
   return (
     <button
       type="button"
       disabled={disabled}
+      onClick={onClick}
       className={`${buttonClasses(variant, size)} ${className}`}
       {...aria}
     >

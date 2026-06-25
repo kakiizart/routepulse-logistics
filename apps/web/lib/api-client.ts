@@ -322,7 +322,8 @@ export const createOptimizationJob = (body: OptimizationRunRequest = {}, token?:
 export const saveOptimizationJob = (jobId: string, token?: string) =>
   postJson<SaveOptimizationResult>(`/api/v1/optimization/jobs/${jobId}/save`, undefined, 30_000, token);
 
-/** Upload a CSV manifest for validation. Runs in the browser; uploads get a longer timeout. */
+/** Upload a CSV manifest for validation. Runs in the browser; 60-second timeout because large
+ *  manifests on slow connections can exceed the default 15-second fetch limit. */
 export async function uploadShipmentManifest(
   file: File,
   options?: { persist?: boolean; token?: string },
@@ -335,7 +336,7 @@ export async function uploadShipmentManifest(
     response = await fetch(`${API_BASE_URL}/api/v1/shipments/import${query}`, {
       method: 'POST',
       body: form,
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(60_000),
       headers: authHeaders(options?.token),
     });
   } catch (cause) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, buttonClasses } from '@/components/Button';
 import { DataTable } from '@/components/DataTable';
 import { Icon, type IconName } from '@/components/icons';
@@ -12,6 +12,9 @@ import {
   type ShipmentImportResult,
 } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { sessionGet, sessionRemove, sessionSet } from '@/lib/session-store';
+
+const IMPORT_SESSION_KEY = 'rp_import_result';
 
 /** Demo preview row computed server-side (bundled data, pre-upload state). */
 export interface DemoPreviewRow {
@@ -91,12 +94,20 @@ export function ImportWorkbench({ initialPreview, initialTotal }: ImportWorkbenc
   const [result, setResult] = useState<ShipmentImportResult | null>(null);
   const { token } = useAuth();
 
+  useEffect(() => {
+    const saved = sessionGet<ShipmentImportResult | null>(IMPORT_SESSION_KEY, null);
+    if (saved) setResult(saved);
+  }, []);
+
   async function handleFile(file: File) {
     setUploading(true);
     setError(null);
     setFileName(file.name);
+    sessionRemove(IMPORT_SESSION_KEY);
     try {
-      setResult(await uploadShipmentManifest(file, token ? { token } : undefined));
+      const importResult = await uploadShipmentManifest(file, token ? { token } : undefined);
+      sessionSet(IMPORT_SESSION_KEY, importResult);
+      setResult(importResult);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

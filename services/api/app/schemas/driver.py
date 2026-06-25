@@ -16,3 +16,9 @@ class Driver(ApiModel):
     hired_on: date
     on_time_rate_pct: float
     avg_stops_per_hour: float
+
+
+class CreateDriverRequest(ApiModel):
+    name: str
+    email: str
+    phone: str | None = None

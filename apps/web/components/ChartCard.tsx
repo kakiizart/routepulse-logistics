@@ -43,36 +43,55 @@ export function LineChartPlaceholder({
   const area = `${path} L${last.x} 160 L${first.x} 160 Z`;
 
   return (
-    <svg viewBox="0 0 600 185" role="img" aria-label={label} className="w-full">
-      {yLabels.map((yl, i) => {
-        const y = 30 + (i / (yLabels.length - 1)) * 120;
-        return (
-          <g key={yl}>
-            <line x1="40" y1={y} x2="580" y2={y} stroke="#f1f5f9" strokeWidth="1" />
-            <text x="34" y={y + 3} textAnchor="end" fontSize="9" fill="#94a3b8">
-              {yl}
-            </text>
-          </g>
-        );
-      })}
-      <path d={area} fill="#10b981" opacity="0.08" />
-      <path d={path} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      {coords.map((c, i) => (
-        <circle key={i} cx={c.x} cy={c.y} r="2.5" fill="#10b981" />
-      ))}
-      {xLabels.map((xl, i) => (
-        <text
-          key={xl}
-          x={40 + (i / (xLabels.length - 1)) * 540}
-          y="178"
-          textAnchor="middle"
-          fontSize="9"
-          fill="#94a3b8"
-        >
-          {xl}
-        </text>
-      ))}
-    </svg>
+    <div aria-label={label}>
+      <svg viewBox="0 0 600 185" aria-hidden="true" className="w-full">
+        {yLabels.map((yl, i) => {
+          const y = 30 + (i / (yLabels.length - 1)) * 120;
+          return (
+            <g key={yl}>
+              <line x1="40" y1={y} x2="580" y2={y} stroke="#f1f5f9" strokeWidth="1" />
+              <text x="34" y={y + 3} textAnchor="end" fontSize="9" fill="#94a3b8">
+                {yl}
+              </text>
+            </g>
+          );
+        })}
+        <path d={area} fill="#10b981" opacity="0.08" />
+        <path d={path} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        {coords.map((c, i) => (
+          <circle key={i} cx={c.x} cy={c.y} r="2.5" fill="#10b981" />
+        ))}
+        {xLabels.map((xl, i) => (
+          <text
+            key={xl}
+            x={40 + (i / (xLabels.length - 1)) * 540}
+            y="178"
+            textAnchor="middle"
+            fontSize="9"
+            fill="#94a3b8"
+          >
+            {xl}
+          </text>
+        ))}
+      </svg>
+      <table className="sr-only">
+        <caption>{label}</caption>
+        <thead>
+          <tr>
+            {xLabels.map((xl) => (
+              <th key={xl} scope="col">{xl}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {points.map((p, i) => (
+              <td key={i}>{p}</td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -87,31 +106,50 @@ export function BarChartPlaceholder({
   const bw = 560 / bars.length;
 
   return (
-    <svg viewBox="0 0 600 185" role="img" aria-label={label} className="w-full">
-      {bars.map((b, i) => {
-        const h = (b.value / max) * 130;
-        const x = 30 + i * bw + bw * 0.18;
-        return (
-          <g key={b.label}>
-            {b.highlight ? (
-              <text x={x + bw * 0.32} y={152 - h - 8} textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
-                {b.value}
+    <div aria-label={label}>
+      <svg viewBox="0 0 600 185" aria-hidden="true" className="w-full">
+        {bars.map((b, i) => {
+          const h = (b.value / max) * 130;
+          const x = 30 + i * bw + bw * 0.18;
+          return (
+            <g key={b.label}>
+              {b.highlight ? (
+                <text x={x + bw * 0.32} y={152 - h - 8} textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                  {b.value}
+                </text>
+              ) : null}
+              <rect
+                x={x}
+                y={152 - h}
+                width={bw * 0.64}
+                height={h}
+                rx="4"
+                fill={b.highlight ? '#10b981' : '#e2e8f0'}
+              />
+              <text x={x + bw * 0.32} y="172" textAnchor="middle" fontSize="9" fill="#94a3b8">
+                {b.label}
               </text>
-            ) : null}
-            <rect
-              x={x}
-              y={152 - h}
-              width={bw * 0.64}
-              height={h}
-              rx="4"
-              fill={b.highlight ? '#10b981' : '#e2e8f0'}
-            />
-            <text x={x + bw * 0.32} y="172" textAnchor="middle" fontSize="9" fill="#94a3b8">
-              {b.label}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+            </g>
+          );
+        })}
+      </svg>
+      <table className="sr-only">
+        <caption>{label}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Category</th>
+            <th scope="col">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bars.map((b) => (
+            <tr key={b.label}>
+              <td>{b.label}</td>
+              <td>{b.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

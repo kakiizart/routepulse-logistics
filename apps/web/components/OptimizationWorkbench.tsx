@@ -18,6 +18,9 @@ import {
   type OptimizedRoute,
 } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { sessionGet, sessionRemove, sessionSet } from '@/lib/session-store';
+
+const OPTIMIZATION_SESSION_KEY = 'rp_optimization_result';
 
 // ---------------------------------------------------------------------------
 // Server-computed initial data (mock/demo values shown before the first run)
@@ -39,8 +42,8 @@ export interface ConstraintRowData {
   truck: string;
   driver: string;
   capacity: string;
-  loadPct: number;
-  shift: string;
+  loadPct: number | null;
+  shift: string | null;
   status: string;
   tone: BadgeTone;
 }
@@ -134,6 +137,7 @@ export function OptimizationWorkbench({
   });
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const stepTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -142,13 +146,29 @@ export function OptimizationWorkbench({
     };
   }, []);
 
+  useEffect(() => {
+    const saved = sessionGet<OptimizationRunResult | null>(OPTIMIZATION_SESSION_KEY, null);
+    if (saved) {
+      setResult(saved);
+      setPhase('done');
+    }
+  }, []);
+
   const running = phase === 'running';
 
   async function runOptimization() {
+    const hasConstraint = Object.values(flags).some(Boolean);
+    if (!hasConstraint) {
+      setValidationError('At least one constraint must be enabled before running optimization.');
+      return;
+    }
+    setValidationError(null);
     setPhase('running');
+    setResult(null);
     setRunError(null);
     setSaveMessage(null);
     setStepIndex(1);
+    sessionRemove(OPTIMIZATION_SESSION_KEY);
     // Walk the intermediate steps while the solver works; the response closes them out.
     stepTimer.current = setInterval(() => {
       setStepIndex((i) => Math.min(i + 1, SOLVER_STEPS.length - 1));
@@ -159,6 +179,7 @@ export function OptimizationWorkbench({
         setRunError(run.errorMessage ?? 'The solver reported a failure.');
         setPhase('failed');
       } else {
+        sessionSet(OPTIMIZATION_SESSION_KEY, run);
         setResult(run);
         setPhase('done');
       }
@@ -218,8 +239,8 @@ export function OptimizationWorkbench({
     truck: <span className="font-bold text-slate-900">{row.truck}</span>,
     driver: row.driver,
     capacity: row.capacity,
-    load: <span className="font-semibold">{row.loadPct}%</span>,
-    shift: row.shift,
+    load: row.loadPct != null ? <span className="font-semibold">{row.loadPct}%</span> : '—',
+    shift: row.shift ?? '—',
     status: <StatusBadge tone={row.tone}>{row.status}</StatusBadge>,
   }));
 
@@ -311,6 +332,9 @@ export function OptimizationWorkbench({
               <Icon name="zap" className="h-4 w-4" />
               {running ? 'Optimizing…' : 'Run Optimization'}
             </button>
+            {validationError ? (
+              <p role="alert" className="text-xs text-red-600">{validationError}</p>
+            ) : null}
             {runError ? (
               <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                 {runError} — showing demo results.

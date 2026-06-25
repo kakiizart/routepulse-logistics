@@ -42,7 +42,6 @@ interface FeedItem {
 
 interface LiveTrackingBoardProps {
   initialRoutes: InitialRouteCard[];
-  initialEvents: FeedItem[];
 }
 
 const RISK_DISPLAY: Record<TrackingRiskLevel, InitialRouteCard['status']> = {
@@ -107,10 +106,10 @@ function clock(iso: string): string {
     : date.toLocaleTimeString('en-US', { hour12: false });
 }
 
-export function LiveTrackingBoard({ initialRoutes, initialEvents }: LiveTrackingBoardProps) {
+export function LiveTrackingBoard({ initialRoutes }: LiveTrackingBoardProps) {
   const [fleet, setFleet] = useState<Record<string, FleetDriverStatus>>({});
   const [connection, setConnection] = useState<ConnectionState>('connecting');
-  const [events, setEvents] = useState<FeedItem[]>(initialEvents);
+  const [events, setEvents] = useState<FeedItem[]>([]);
   const socketRef = useRef<WebSocket | null>(null);
   const attemptsRef = useRef(0);
   const closedRef = useRef(false);
@@ -312,7 +311,14 @@ export function LiveTrackingBoard({ initialRoutes, initialEvents }: LiveTracking
       <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
         <TruckSequencePanel />
         <Panel title="Live Event Stream">
-          <LiveFeed items={events} />
+          {connection === 'connecting' && events.length === 0 ? (
+            <div className="flex items-center gap-2 px-4 py-5 text-sm text-slate-500">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
+              Connecting to live feed…
+            </div>
+          ) : (
+            <LiveFeed items={events} />
+          )}
         </Panel>
       </div>
     </>
