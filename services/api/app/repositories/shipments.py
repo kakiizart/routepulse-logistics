@@ -1,5 +1,7 @@
 """Shipment + customer reads from Postgres."""
 
+from typing import Any
+
 import asyncpg
 
 from app.db.postgres import postgres
@@ -71,7 +73,7 @@ async def list_shipments(
     priority: DeliveryPriority | None = None,
 ) -> list[Shipment]:
     org = org_uuid(org_id)
-    params: list = [org]
+    params: list[Any] = [org]
     clauses = ["($1::uuid is null or organization_id = $1::uuid)"]
     if status is not None:
         params.append(status.value)

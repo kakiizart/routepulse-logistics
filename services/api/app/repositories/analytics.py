@@ -3,7 +3,7 @@
 from app.db.postgres import postgres
 from app.repositories.base import eastern, org_uuid
 from app.schemas import KpiSnapshot
-from app.schemas.analytics import KpiKey, TimeSeriesResponse
+from app.schemas.analytics import KpiKey, TimeSeriesMetric, TimeSeriesResponse
 
 _SELECT_DAILY = """
 select snapshot_date, total_deliveries, on_time_rate_pct, on_time_rate_range,
@@ -32,7 +32,7 @@ ORDER BY week_start ASC
 
 
 async def get_time_series(
-    metric: str, weeks: int, org_id: str | None
+    metric: TimeSeriesMetric, weeks: int, org_id: str | None
 ) -> TimeSeriesResponse | None:
     rows = await postgres.fetch(_SELECT_TIME_SERIES, org_uuid(org_id), weeks)
     if not rows:

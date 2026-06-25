@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 
 import jwt
 from fastapi import Depends, Header, HTTPException, status
@@ -57,7 +57,7 @@ class Principal:
 # --------------------------------------------------------------------------- #
 
 
-def _decode_jwt(token: str) -> dict:
+def _decode_jwt(token: str) -> dict[str, Any]:
     """Decode and verify a Supabase HS256 JWT.
 
     Raises jwt.ExpiredSignatureError or jwt.InvalidTokenError on failure;
