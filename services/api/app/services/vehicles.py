@@ -6,7 +6,9 @@ from app.repositories import vehicles as vehicles_repo
 from app.schemas import Vehicle, VehicleStatus
 
 
-async def list_vehicles(org_id: str | None = None, status: VehicleStatus | None = None) -> list[Vehicle]:
+async def list_vehicles(
+    org_id: str | None = None, status: VehicleStatus | None = None
+) -> list[Vehicle]:
     if postgres.available:
         return await vehicles_repo.list_vehicles(org_id, status=status)
     vehicles = SAMPLE_VEHICLES

@@ -60,6 +60,13 @@ export interface AnalyticsOverview {
   kpis: KpiSnapshot;
 }
 
+export interface TimeSeriesResponse {
+  metric: 'on_time_rate' | 'miles_saved';
+  labels: string[];
+  values: number[];
+  unit: string;
+}
+
 // ---- CSV shipment import (mirrors services/api/app/schemas/imports.py) ----
 
 export type ImportRowStatus = 'valid' | 'review' | 'duplicate';
@@ -309,6 +316,11 @@ export const getShipmentCustomer = (shipmentId: string, token?: string) =>
 export const getKpis = (token?: string) => fetchJson<KpiSnapshot>('/api/v1/analytics/kpis', token);
 export const getOverview = (token?: string) =>
   fetchJson<AnalyticsOverview>('/api/v1/analytics/overview', token);
+export const getTimeSeries = (
+  metric: 'on_time_rate' | 'miles_saved',
+  weeks = 8,
+  token?: string,
+) => fetchJson<TimeSeriesResponse>(`/api/v1/analytics/time-series?metric=${metric}&weeks=${weeks}`, token);
 
 /** Latest known fleet positions + route progress (live tracking). */
 export const getFleetTracking = (token?: string) =>

@@ -94,7 +94,9 @@ async def mark_failed(shipment_id: str, org_id: str | None) -> StopActionResult 
     return result
 
 
-async def report_delay(shipment_id: str, reason: str, org_id: str | None) -> StopActionResult | None:
+async def report_delay(
+    shipment_id: str, reason: str, org_id: str | None
+) -> StopActionResult | None:
     row = await _find_stop(shipment_id, org_id)
     if row is None:
         return None

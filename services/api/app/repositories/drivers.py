@@ -1,6 +1,5 @@
 """Driver reads and writes for Postgres."""
 
-import uuid
 
 import asyncpg
 

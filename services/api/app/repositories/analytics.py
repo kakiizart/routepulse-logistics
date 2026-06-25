@@ -3,7 +3,7 @@
 from app.db.postgres import postgres
 from app.repositories.base import eastern, org_uuid
 from app.schemas import KpiSnapshot
-from app.schemas.analytics import KpiKey
+from app.schemas.analytics import KpiKey, TimeSeriesResponse
 
 _SELECT_DAILY = """
 select snapshot_date, total_deliveries, on_time_rate_pct, on_time_rate_range,
@@ -15,6 +15,33 @@ where period = 'daily'
 order by snapshot_date desc
 limit 1
 """
+
+
+_SELECT_TIME_SERIES = """
+SELECT
+    date_trunc('week', snapshot_date)::date AS week_start,
+    ROUND(AVG(on_time_rate_pct)::numeric, 1) AS avg_on_time,
+    ROUND(SUM(miles_saved)::numeric, 1) AS total_miles
+FROM analytics_snapshots
+WHERE period = 'daily'
+  AND ($1::uuid IS NULL OR organization_id = $1::uuid)
+  AND snapshot_date >= CURRENT_DATE - make_interval(weeks => $2::int)
+GROUP BY week_start
+ORDER BY week_start ASC
+"""
+
+
+async def get_time_series(
+    metric: str, weeks: int, org_id: str | None
+) -> TimeSeriesResponse | None:
+    rows = await postgres.fetch(_SELECT_TIME_SERIES, org_uuid(org_id), weeks)
+    if not rows:
+        return None
+    col = "avg_on_time" if metric == "on_time_rate" else "total_miles"
+    unit = "%" if metric == "on_time_rate" else "mi"
+    labels = [f"{row['week_start'].strftime('%b')} {row['week_start'].day}" for row in rows]
+    values = [float(row[col]) for row in rows]
+    return TimeSeriesResponse(metric=metric, period="week", labels=labels, values=values, unit=unit)
 
 
 async def get_daily_kpi_snapshot(org_id: str | None) -> KpiSnapshot | None:

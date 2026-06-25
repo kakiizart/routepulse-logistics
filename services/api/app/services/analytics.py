@@ -1,6 +1,7 @@
 """Analytics reads — KPI snapshot plus an overview computed from the entity data."""
 
 from collections import Counter
+from datetime import timedelta
 
 from app.db.fixtures import SAMPLE_KPI_SNAPSHOT
 from app.db.fixtures.ids import OPERATING_DATE
@@ -15,12 +16,27 @@ from app.schemas import (
     ShipmentSummary,
     VehicleStatus,
 )
+from app.schemas.analytics import TimeSeriesMetric, TimeSeriesResponse
 from app.services import drivers as drivers_service
 from app.services import routes as routes_service
 from app.services import shipments as shipments_service
 from app.services import vehicles as vehicles_service
 
 _AT_RISK_LEVELS = {DeliveryRiskLevel.ELEVATED, DeliveryRiskLevel.HIGH}
+
+# Eight weeks of fixture values ordered oldest → newest
+_FIXTURE_ON_TIME = [91.2, 92.4, 93.1, 94.0, 92.1, 95.6, 96.4, 93.8]
+_FIXTURE_MILES = [268.0, 312.0, 287.0, 345.0, 298.0, 420.0, 314.0, 284.0]
+
+
+def _fmt_date(d) -> str:  # type: ignore[no-untyped-def]
+    return f"{d.strftime('%b')} {d.day}"
+
+
+def _fixture_labels(weeks: int) -> list[str]:
+    # Anchor to the Monday of OPERATING_DATE's week (2026-06-08 is a Monday).
+    start = OPERATING_DATE - timedelta(days=OPERATING_DATE.weekday())
+    return [_fmt_date(start - timedelta(weeks=weeks - 1 - i)) for i in range(weeks)]
 
 
 async def get_kpi_snapshot(org_id: str | None = None) -> KpiSnapshot:
@@ -29,6 +45,24 @@ async def get_kpi_snapshot(org_id: str | None = None) -> KpiSnapshot:
         if snapshot is not None:
             return snapshot
     return SAMPLE_KPI_SNAPSHOT
+
+
+async def get_time_series(
+    metric: TimeSeriesMetric,
+    weeks: int,
+    org_id: str | None = None,
+) -> TimeSeriesResponse:
+    if postgres.available:
+        result = await analytics_repo.get_time_series(metric, weeks, org_id)
+        if result is not None:
+            return result
+
+    # Fixture fallback — slice to the requested number of weeks
+    n = min(weeks, len(_FIXTURE_ON_TIME))
+    labels = _fixture_labels(n)
+    values = (_FIXTURE_ON_TIME if metric == "on_time_rate" else _FIXTURE_MILES)[-n:]
+    unit = "%" if metric == "on_time_rate" else "mi"
+    return TimeSeriesResponse(metric=metric, period="week", labels=labels, values=values, unit=unit)
 
 
 async def get_overview(org_id: str | None = None) -> AnalyticsOverview:

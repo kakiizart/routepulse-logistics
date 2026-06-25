@@ -10,7 +10,9 @@ from app.schemas import Driver, DriverStatus
 from app.schemas.driver import CreateDriverRequest
 
 
-async def list_drivers(org_id: str | None = None, status: DriverStatus | None = None) -> list[Driver]:
+async def list_drivers(
+    org_id: str | None = None, status: DriverStatus | None = None
+) -> list[Driver]:
     if postgres.available:
         return await drivers_repo.list_drivers(org_id, status=status)
     drivers = SAMPLE_DRIVERS

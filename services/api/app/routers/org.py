@@ -1,7 +1,7 @@
 """Organization endpoints."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -16,7 +16,7 @@ _SAMPLE_ORG = OrgOut(
     id="c0000000-0000-4000-a000-000000000001",
     name="Erie Distribution Hub",
     timezone="America/New_York",
-    created_at=datetime(2023, 1, 1, tzinfo=timezone.utc),
+    created_at=datetime(2023, 1, 1, tzinfo=UTC),
 )
 
 

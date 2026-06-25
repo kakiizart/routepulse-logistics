@@ -5,6 +5,9 @@ from typing import Literal
 
 from app.schemas.base import ApiModel
 
+TimeSeriesMetric = Literal["on_time_rate", "miles_saved"]
+TimeSeriesPeriod = Literal["week", "month"]
+
 KpiKey = Literal[
     "deliveriesToday",
     "onTimeDeliveryPct",
@@ -52,3 +55,11 @@ class AnalyticsOverview(ApiModel):
     shipments: ShipmentSummary
     routes: RouteSummary
     kpis: KpiSnapshot
+
+
+class TimeSeriesResponse(ApiModel):
+    metric: TimeSeriesMetric
+    period: TimeSeriesPeriod
+    labels: list[str]
+    values: list[float]
+    unit: str

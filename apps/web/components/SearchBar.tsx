@@ -110,11 +110,11 @@ export function SearchBar() {
     } else if (e.key === 'Enter' && activeIndex >= 0) {
       e.preventDefault();
       const s = results[activeIndex];
-      if (s) navigate(s);
+      if (s) navigate();
     }
   }
 
-  function navigate(_shipment: Shipment) {
+  function navigate() {
     setOpen(false);
     setQuery('');
     router.push('/shipments/import');
@@ -216,7 +216,7 @@ export function SearchBar() {
               >
                 <button
                   type="button"
-                  onClick={() => navigate(s)}
+                  onClick={() => navigate()}
                   onMouseEnter={() => setActiveIndex(i)}
                   className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-slate-50 ${i === activeIndex ? 'bg-slate-50' : ''}`}
                 >

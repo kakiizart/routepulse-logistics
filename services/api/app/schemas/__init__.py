@@ -10,6 +10,7 @@ from app.schemas.analytics import (
     KpiSnapshot,
     RouteSummary,
     ShipmentSummary,
+    TimeSeriesResponse,
 )
 from app.schemas.auth import AuthSession, LoginRequest, User
 from app.schemas.common import Address, LatLng
@@ -88,6 +89,7 @@ __all__ = [
     "RouteStatus",
     "RouteStop",
     "RouteSummary",
+    "TimeSeriesResponse",
     "Shipment",
     "ShipmentStatus",
     "ShipmentSummary",

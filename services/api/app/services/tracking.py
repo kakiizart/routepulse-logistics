@@ -295,7 +295,9 @@ async def build_location_event(
 # ---------------------------------------------------------------------------
 
 
-async def _fleet_context(org_id: str | None = None) -> tuple[list[Driver], list[Vehicle], list[Route]]:
+async def _fleet_context(
+    org_id: str | None = None,
+) -> tuple[list[Driver], list[Vehicle], list[Route]]:
     drivers = await drivers_service.list_drivers(org_id)
     vehicles = await vehicles_service.list_vehicles(org_id)
     routes = await routes_service.list_routes_today(org_id)

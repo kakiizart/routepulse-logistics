@@ -186,9 +186,10 @@ def test_post_location_rejects_invalid_coordinates(driver_client: TestClient) ->
 
 def test_websocket_requires_auth_when_enabled() -> None:
     """When auth is enabled, connecting without a token must close with code 1008."""
+    from starlette.testclient import WebSocketDisconnect
+
     import app.core.auth as _auth_core
     import app.core.config as _cfg
-    from starlette.testclient import WebSocketDisconnect
 
     original = _cfg.get_settings()
 
@@ -209,10 +210,9 @@ def test_websocket_requires_auth_when_enabled() -> None:
     from app.main import app as _app
 
     try:
-        with TestClient(_app) as c:
-            with pytest.raises((WebSocketDisconnect, Exception)):
-                with c.websocket_connect("/api/v1/ws/dispatch/live-tracking") as ws:
-                    ws.receive_json()  # server closes immediately — expect disconnect
+        with TestClient(_app) as c, pytest.raises((WebSocketDisconnect, Exception)):  # noqa: SIM117
+            with c.websocket_connect("/api/v1/ws/dispatch/live-tracking") as ws:
+                ws.receive_json()  # server closes immediately — expect disconnect
     finally:
         _cfg.get_settings = old_get
         _auth_core.get_settings = old_get

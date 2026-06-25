@@ -206,14 +206,14 @@ async def get_principal(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has expired.",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
     except jwt.InvalidTokenError as exc:
         logger.debug("JWT rejected: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token.",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from exc
 
     user_id: str = claims["sub"]
 
@@ -273,13 +273,13 @@ async def resolve_principal_from_token(token: str | None) -> Principal:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has expired.",
-        )
+        ) from None
     except jwt.InvalidTokenError as exc:
         logger.debug("WS JWT rejected: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token.",
-        )
+        ) from exc
 
     user_id: str = claims["sub"]
     org_id, role, driver_id = await _resolve_membership(user_id, None)
