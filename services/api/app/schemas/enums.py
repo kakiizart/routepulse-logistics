@@ -1,35 +1,35 @@
 """Domain enums — mirror the CHECK constraints in supabase/migrations/0001_initial_schema.sql."""
 
-from enum import Enum
+from enum import StrEnum
 
 
-class UserRole(str, Enum):
+class UserRole(StrEnum):
     ADMIN = "admin"
     DISPATCHER = "dispatcher"
     DRIVER = "driver"
 
 
-class DriverStatus(str, Enum):
+class DriverStatus(StrEnum):
     OFF_DUTY = "off_duty"
     AVAILABLE = "available"
     ON_ROUTE = "on_route"
     ON_BREAK = "on_break"
 
 
-class VehicleType(str, Enum):
+class VehicleType(StrEnum):
     CARGO_VAN = "cargo_van"
     BOX_TRUCK = "box_truck"
     SPRINTER_VAN = "sprinter_van"
     PICKUP = "pickup"
 
 
-class VehicleStatus(str, Enum):
+class VehicleStatus(StrEnum):
     ACTIVE = "active"
     MAINTENANCE = "maintenance"
     RETIRED = "retired"
 
 
-class RouteStatus(str, Enum):
+class RouteStatus(StrEnum):
     DRAFT = "draft"
     OPTIMIZED = "optimized"
     ASSIGNED = "assigned"
@@ -38,7 +38,7 @@ class RouteStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
-class ShipmentStatus(str, Enum):
+class ShipmentStatus(StrEnum):
     PENDING = "pending"
     ASSIGNED = "assigned"
     IN_TRANSIT = "in_transit"
@@ -47,21 +47,21 @@ class ShipmentStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
-class DeliveryPriority(str, Enum):
+class DeliveryPriority(StrEnum):
     STANDARD = "standard"
     PRIORITY = "priority"
     EXPRESS = "express"
     CRITICAL = "critical"
 
 
-class DeliveryRiskLevel(str, Enum):
+class DeliveryRiskLevel(StrEnum):
     LOW = "low"
     MODERATE = "moderate"
     ELEVATED = "elevated"
     HIGH = "high"
 
 
-class OptimizationJobStatus(str, Enum):
+class OptimizationJobStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
     SUCCEEDED = "succeeded"

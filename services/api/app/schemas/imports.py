@@ -1,11 +1,11 @@
 """Shipment CSV import schemas (camelCase on the wire, like everything else)."""
 
-from enum import Enum
+from enum import StrEnum
 
 from app.schemas.base import ApiModel
 
 
-class ImportRowStatus(str, Enum):
+class ImportRowStatus(StrEnum):
     VALID = "valid"
     REVIEW = "review"
     DUPLICATE = "duplicate"

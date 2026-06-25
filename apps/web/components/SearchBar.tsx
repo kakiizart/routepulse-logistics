@@ -109,8 +109,7 @@ export function SearchBar() {
       setActiveIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === 'Enter' && activeIndex >= 0) {
       e.preventDefault();
-      const s = results[activeIndex];
-      if (s) navigate();
+      if (results[activeIndex]) navigate();
     }
   }
 
@@ -186,6 +185,7 @@ export function SearchBar() {
           className="w-full rounded-md border border-slate-300 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           role="combobox"
           aria-expanded={open}
+          aria-controls="search-results-listbox"
           aria-haspopup="listbox"
           aria-autocomplete="list"
           aria-activedescendant={activeIndex >= 0 ? `search-result-${activeIndex}` : undefined}
@@ -194,6 +194,7 @@ export function SearchBar() {
 
       {open && (
         <ul
+          id="search-results-listbox"
           role="listbox"
           aria-label="Shipment search results"
           className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg"
