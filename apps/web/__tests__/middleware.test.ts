@@ -10,7 +10,15 @@ import { describe, it, expect } from 'vitest';
 // tests break loudly if PROTECTED_PREFIXES diverges from the middleware).
 // ---------------------------------------------------------------------------
 
-const PROTECTED_PREFIXES = ['/dashboard', '/shipments', '/routes', '/tracking', '/analytics'];
+const PROTECTED_PREFIXES = [
+  '/dashboard',
+  '/shipments',
+  '/routes',
+  '/tracking',
+  '/analytics',
+  '/drivers',
+  '/settings',
+];
 
 function isProtected(pathname: string): boolean {
   return PROTECTED_PREFIXES.some((p) => pathname.startsWith(p));
@@ -32,6 +40,8 @@ describe('middleware route guards', () => {
       expect(isProtected('/routes/optimization')).toBe(true);
       expect(isProtected('/tracking/live')).toBe(true);
       expect(isProtected('/analytics')).toBe(true);
+      expect(isProtected('/drivers')).toBe(true);
+      expect(isProtected('/settings')).toBe(true);
     });
 
     it('treats /login as public', () => {

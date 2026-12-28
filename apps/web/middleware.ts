@@ -2,7 +2,15 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 /** Route prefixes that require an authenticated dispatcher session. */
-const PROTECTED_PREFIXES = ['/dashboard', '/shipments', '/routes', '/tracking', '/analytics'];
+const PROTECTED_PREFIXES = [
+  '/dashboard',
+  '/shipments',
+  '/routes',
+  '/tracking',
+  '/analytics',
+  '/drivers',
+  '/settings',
+];
 
 /**
  * When Supabase credentials are not configured (local dev / CI without a

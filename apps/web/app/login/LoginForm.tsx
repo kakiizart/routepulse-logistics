@@ -85,11 +85,10 @@ export function LoginForm() {
       </div>
 
       {!AUTH_AVAILABLE && (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-          Auth not configured — add{' '}
-          <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
-          <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to{' '}
-          <code className="font-mono">.env.local</code> to enable sign-in.
+        // Local demo mode: no Supabase project is configured, so sign-in is off and
+        // the API serves seeded Erie, PA data. See apps/web/.env.example to enable auth.
+        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Demo mode: sign-in is turned off and the dashboard uses sample data for Erie, PA.
         </p>
       )}
 

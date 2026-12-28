@@ -4,6 +4,7 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 
 import { useEffect, useState } from 'react';
 import { Map, Marker, NavigationControl } from 'react-map-gl/mapbox';
+import { MapFallback } from '@/components/map/MapFallback';
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
 
@@ -31,13 +32,8 @@ export function MapView({
   useEffect(() => { setMounted(true); }, []);
 
   if (!TOKEN) {
-    return (
-      <div className={`flex items-center justify-center rounded-lg bg-slate-800 ${className}`}>
-        <p className="text-sm font-medium text-slate-400">
-          Map unavailable — set NEXT_PUBLIC_MAPBOX_TOKEN
-        </p>
-      </div>
-    );
+    // No Mapbox token: show the static RoutePulse demo map (same as Live Tracking).
+    return <MapFallback notice="Demo map of the Erie service area" className={className} />;
   }
 
   return (

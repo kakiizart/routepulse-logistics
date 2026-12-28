@@ -61,8 +61,12 @@ export function TopBar() {
           <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />
         </button>
 
-        <span className="tnum inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700">
+        <span
+          title="All sample data is for this seeded operating day"
+          className="tnum inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
+        >
           <Icon name="calendar" className="h-4 w-4 text-slate-500" />
+          <span className="text-slate-500">Demo day</span>
           {OPERATING_DATE}
         </span>
 

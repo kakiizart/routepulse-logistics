@@ -6,10 +6,10 @@ import { Icon, type IconName } from './icons';
 
 const NAV: { label: string; href?: string; icon: IconName }[] = [
   { label: 'Overview', href: '/dashboard', icon: 'grid' },
-  { label: 'Shipments', href: '/shipments/import', icon: 'truck' },
+  { label: 'Shipments', href: '/shipments', icon: 'truck' },
   { label: 'Route Optimization', href: '/routes/optimization', icon: 'route' },
   { label: 'Live Tracking', href: '/tracking/live', icon: 'mapPin' },
-  { label: 'Drivers', icon: 'users' },
+  { label: 'Drivers', href: '/drivers', icon: 'users' },
   { label: 'KPI Analytics', href: '/analytics', icon: 'chart' },
 ];
 
@@ -63,14 +63,18 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-navy-800 px-3 py-3">
-        <span
-          aria-disabled="true"
-          title="Coming in a later phase"
-          className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-slate-500"
+        <Link
+          href="/settings"
+          aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
+          className={`flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors ${
+            pathname.startsWith('/settings')
+              ? 'bg-navy-700 text-white'
+              : 'text-slate-300 hover:bg-navy-800 hover:text-white'
+          }`}
         >
           <Icon name="settings" className="h-[18px] w-[18px]" />
           Settings
-        </span>
+        </Link>
       </div>
     </aside>
   );
