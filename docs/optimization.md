@@ -70,44 +70,31 @@ touching the solver. Travel time is derived as `miles ÷ 28 mph`.
   `fuelCostPerMile` (default $1.60/mi blended operating cost, matching
   `FUEL_COST_USD_PER_MILE` in `@routepulse/shared`).
 
-## Seeded-demo calibration
+## Reported numbers are the solver's own
 
-When a run is detected as the seeded RoutePulse Erie demo dataset, headline
-metrics are **normalized to the locked UI reference targets**:
+Every run reports the computed baseline and optimized miles; nothing is pinned
+to display targets (`solverStatus.demoCalibration` is always `"off"`). For the
+22 bundled fixture shipments the solver returns:
 
 | Metric            | Value    |
 | ----------------- | -------- |
-| Baseline miles    | 238.4 mi |
-| Optimized miles   | 195.6 mi |
-| Miles saved       | 42.8 mi  |
-| Fuel saved        | $68.40   |
-| Time saved        | 1h 34m   |
-| Late risk reduced | 22%      |
+| Baseline miles    | 92.0 mi  |
+| Optimized miles   | 39.3 mi  |
+| Miles saved       | 52.7 mi  |
+| Fuel saved        | $84.32   |
+| Time saved        | 1h 53m   |
+| Late risk reduced | 35% (estimate) |
 
-**Detection** (`is_seeded_demo_run` in `app/services/optimization.py`) is
-marker-based, not an exact shipment count — the bundled fixtures carry 22 demo
-shipments while `supabase/seed.sql` ships 35, and a live database may serve
-any plannable subset of them. A run calibrates when:
+"Late risk reduced" is a rough estimate that scales with the share of distance
+saved, capped at 35%; the solver does not model the baseline plan's ETAs, so it
+is not a measured value. Miles are road-adjusted straight-line distances, not
+turn-by-turn routing.
 
-- the fleet is exactly the seeded Erie fleet — Truck 04/12/18/21/27 driven by
-  the five seeded drivers (Marcus Johnson, Sarah Chen, David Kim, Elena
-  Rodriguez, James Carter), **and**
-- the dominant share of shipments (≥ 75%, at least 10) carries seeded markers:
-  a seeded tracking number (`RPL-2026-0001…0035`) on a seeded customer record
-  (fixture `cust-…` slugs or the seed's fixed `40000000-…` UUID block).
-
-CSV imports continue the tracking sequence from `RPL-2026-0036` and create
-random-UUID customers, so an imported manifest never matches; a couple of
-stray demo rows alongside the seeded manifest still calibrates.
-
-Why calibrate at all: the demo dataset is a 10-customer city sample, so raw
-Haversine totals are far smaller than the fleet-scale numbers the locked
-RoutePulse screens were designed around. The solver still runs for real — stop
-order, route shapes, ETAs, and per-route mile *shares* come from the genuine
-OR-Tools solution; the totals are scaled to the reference so every screen
-tells one consistent story. Calibrated responses say so explicitly:
-`solverStatus.demoCalibration: "applied"`. Any other dataset (e.g. an imported
-CSV manifest) gets raw, uncalibrated solver numbers (`"off"`).
+The dashboard KPI fixture and the seeded morning job mirror these numbers, and
+`test_fixture_numbers_match_a_fresh_solver_run` fails if they drift apart.
+With a seeded Postgres (35 shipments) the solver's output differs; the
+`kpi_snapshots` and `optimization_jobs` rows in `supabase/seed.sql` still carry
+older display values and should be regenerated from a real run.
 
 ## Job lifecycle
 
@@ -174,7 +161,7 @@ is down).
 `services/api/tests/test_optimizer_engine.py` covers the Haversine helper,
 matrix shape/symmetry, solver correctness (every stop exactly once), capacity
 and time-window enforcement, and empty-input errors.
-`services/api/tests/test_optimization.py` covers the endpoints: calibrated demo
-metrics, response shape, the `/run` alias, job readback, idempotent save, and
+`services/api/tests/test_optimization.py` covers the endpoints: real solver totals
+(and that the fixtures match them), response shape, the `/run` alias, job readback, idempotent save, and
 graceful no-shipments / no-vehicles failures. All run in fixture mode — no
 database needed — and are deterministic.

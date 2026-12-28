@@ -1,18 +1,15 @@
 """Optimization-job endpoints (fixture mode: the 22-shipment seeded Erie day)."""
 
-import pytest
 from fastapi.testclient import TestClient
 
-from app.db.fixtures import SAMPLE_DRIVERS, SAMPLE_SHIPMENTS, SAMPLE_VEHICLES
-from app.schemas import Shipment
-from app.services.optimization import is_seeded_demo_run
+from app.db.fixtures import SAMPLE_KPI_SNAPSHOT, SAMPLE_OPTIMIZATION_JOBS
 
 EXPECTED_SOLVER_STATUS = {
     "distanceMatrix": "generated",
     "timeWindowConstraints": "applied",
     "capacityConstraints": "applied",
     "optimizationStatus": "completed",
-    "demoCalibration": "applied",
+    "demoCalibration": "off",
 }
 
 STOP_FIELDS = {
@@ -36,8 +33,8 @@ def test_list_jobs(client: TestClient) -> None:
     assert len(jobs) == 1
     job = jobs[0]
     assert job["status"] == "succeeded"
-    assert job["result"]["totalMilesSaved"] == 42.8
-    assert job["result"]["fuelCostSavedUsd"] == 68.4
+    assert job["result"]["totalMilesSaved"] == 52.7
+    assert job["result"]["fuelCostSavedUsd"] == 84.32
     assert len(job["shipmentIds"]) == 22
 
 
@@ -48,7 +45,7 @@ def test_get_seeded_job(client: TestClient) -> None:
     assert response.json()["solver"] == "google-or-tools"
 
 
-def test_create_job_returns_calibrated_demo_plan(client: TestClient) -> None:
+def test_create_job_reports_real_solver_totals(client: TestClient) -> None:
     response = client.post("/api/v1/optimization/jobs", json={})
 
     assert response.status_code == 200
@@ -56,15 +53,33 @@ def test_create_job_returns_calibrated_demo_plan(client: TestClient) -> None:
     assert body["status"] == "completed"
     assert body["solver"] == "Google OR-Tools"
     assert body["jobId"]
-    # Seeded-demo calibration pins the headline metrics to the locked UI targets.
-    assert body["baselineMiles"] == 238.4
-    assert body["optimizedMiles"] == 195.6
-    assert body["milesSaved"] == 42.8
-    assert body["fuelSaved"] == 68.4
-    assert body["timeSavedMinutes"] == 94
-    assert body["lateRiskReducedPercent"] == 22
     assert body["solverStatus"] == EXPECTED_SOLVER_STATUS
     assert body["unassignedShipmentIds"] == []
+
+    # Totals are the solver's own: no pinned display targets.
+    assert 0 < body["optimizedMiles"] <= body["baselineMiles"]
+    assert body["milesSaved"] == round(body["baselineMiles"] - body["optimizedMiles"], 1)
+    assert body["fuelSaved"] == round(body["milesSaved"] * 1.60, 2)
+    assert abs(sum(r["totalMiles"] for r in body["routes"]) - body["optimizedMiles"]) < 0.5
+
+
+def test_fixture_numbers_match_a_fresh_solver_run(client: TestClient) -> None:
+    """The bundled KPI snapshot and morning job must agree with what the solver
+    actually produces for the 22 fixture shipments, so every screen shows the
+    same numbers. If the solver or fixtures change, update both fixtures."""
+    body = client.post("/api/v1/optimization/jobs", json={}).json()
+
+    kpis = SAMPLE_KPI_SNAPSHOT.values
+    assert kpis["milesSaved"] == body["milesSaved"]
+    assert kpis["fuelCostSavedUsd"] == body["fuelSaved"]
+    assert kpis["lateRiskReductionPct"] == body["lateRiskReducedPercent"]
+    assert kpis["deliveriesToday"] == sum(r["stops"] for r in body["routes"]) == 22
+
+    morning = SAMPLE_OPTIMIZATION_JOBS[0].result
+    assert morning is not None
+    assert morning.baseline_distance_mi == body["baselineMiles"]
+    assert morning.optimized_distance_mi == body["optimizedMiles"]
+    assert morning.total_miles_saved == body["milesSaved"]
 
 
 def test_create_job_routes_cover_every_shipment(client: TestClient) -> None:
@@ -88,8 +103,6 @@ def test_create_job_routes_cover_every_shipment(client: TestClient) -> None:
             assert stop["stopOrder"] == order
             assert stop["riskLevel"] in {"on_time", "tight", "at_risk"}
 
-    # Per-route miles are scaled from the real solution; totals match the target.
-    assert abs(sum(r["totalMiles"] for r in routes) - 195.6) < 0.5
 
 
 def test_run_alias_matches_jobs_endpoint(client: TestClient) -> None:
@@ -107,7 +120,7 @@ def test_created_job_is_readable(client: TestClient) -> None:
     assert response.status_code == 200
     job = response.json()
     assert job["status"] == "succeeded"
-    assert job["resultJson"]["optimizedMiles"] == 195.6
+    assert job["resultJson"]["optimizedMiles"] > 0
     assert job["resultJson"]["routes"]
 
 
@@ -159,86 +172,3 @@ def test_create_job_fails_gracefully_without_vehicles(client: TestClient) -> Non
 
 def test_get_job_404(client: TestClient) -> None:
     assert client.get("/api/v1/optimization/jobs/nope").status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Seeded-demo detection (marker-based, not an exact shipment count)
-# ---------------------------------------------------------------------------
-
-DRIVERS_BY_VEHICLE = {
-    d.vehicle_id: d for d in SAMPLE_DRIVERS if d.vehicle_id is not None
-}
-
-
-def extra_demo_shipment(number: int) -> Shipment:
-    """A seed-style shipment beyond the 22 bundled fixtures (seed.sql has 35)."""
-    return SAMPLE_SHIPMENTS[0].model_copy(
-        update={"id": f"shp-2026-{number:04d}", "tracking_number": f"RPL-2026-{number:04d}"}
-    )
-
-
-def imported_shipment(number: int) -> Shipment:
-    """A CSV-imported shipment: post-seed tracking number, random-UUID customer."""
-    return SAMPLE_SHIPMENTS[0].model_copy(
-        update={
-            "id": f"shp-import-{number}",
-            "tracking_number": f"RPL-2026-{number:04d}",
-            "customer_id": "7d8e9f10-1234-4abc-a000-000000000001",
-        }
-    )
-
-
-def test_demo_detected_for_bundled_fixtures() -> None:
-    assert is_seeded_demo_run(SAMPLE_SHIPMENTS, SAMPLE_VEHICLES, DRIVERS_BY_VEHICLE)
-
-
-def test_demo_detected_with_extra_seeded_shipments() -> None:
-    # The live seeded database serves more demo shipments than the 22 fixtures
-    # (seed.sql ships 35); calibration must not hinge on the exact count.
-    shipments = SAMPLE_SHIPMENTS + [extra_demo_shipment(n) for n in (23, 24, 25)]
-    assert is_seeded_demo_run(shipments, SAMPLE_VEHICLES, DRIVERS_BY_VEHICLE)
-
-
-def test_demo_detected_despite_a_few_imported_rows() -> None:
-    shipments = SAMPLE_SHIPMENTS + [imported_shipment(n) for n in (36, 37)]
-    assert is_seeded_demo_run(shipments, SAMPLE_VEHICLES, DRIVERS_BY_VEHICLE)
-
-
-def test_imported_manifest_is_not_demo() -> None:
-    shipments = [imported_shipment(n) for n in range(36, 60)]
-    assert not is_seeded_demo_run(shipments, SAMPLE_VEHICLES, DRIVERS_BY_VEHICLE)
-
-
-def test_mostly_imported_manifest_is_not_demo() -> None:
-    # Seeded rows below the dominance threshold do not trigger calibration.
-    shipments = SAMPLE_SHIPMENTS[:5] + [imported_shipment(n) for n in range(36, 60)]
-    assert not is_seeded_demo_run(shipments, SAMPLE_VEHICLES, DRIVERS_BY_VEHICLE)
-
-
-def test_non_demo_fleet_is_not_demo() -> None:
-    vehicles = [SAMPLE_VEHICLES[0].model_copy(update={"label": "Truck 99"})]
-    drivers = {vehicles[0].id: SAMPLE_DRIVERS[0]}
-    assert not is_seeded_demo_run(SAMPLE_SHIPMENTS, vehicles, drivers)
-
-
-def test_create_job_calibrates_with_extra_seeded_shipments(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """End-to-end: a 25-shipment seeded dataset still returns the locked metrics."""
-    monkeypatch.setattr(
-        "app.services.optimization.SAMPLE_SHIPMENTS",
-        SAMPLE_SHIPMENTS + [extra_demo_shipment(n) for n in (23, 24, 25)],
-    )
-
-    body = client.post("/api/v1/optimization/jobs", json={}).json()
-
-    assert body["status"] == "completed"
-    assert body["solverStatus"]["demoCalibration"] == "applied"
-    assert body["baselineMiles"] == 238.4
-    assert body["optimizedMiles"] == 195.6
-    assert body["milesSaved"] == 42.8
-    assert body["fuelSaved"] == 68.4
-    assert body["timeSavedMinutes"] == 94
-    assert body["lateRiskReducedPercent"] == 22
-    # The solver still planned for real: all 25 shipments are on routes.
-    assert sum(r["stops"] for r in body["routes"]) == 25

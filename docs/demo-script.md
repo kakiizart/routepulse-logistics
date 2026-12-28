@@ -61,10 +61,11 @@ python scripts/simulate_gps.py --all --interval 2
 4. **Route Optimization → Run Optimization.** The API builds a distance matrix
    and solves a capacitated vehicle routing problem with time windows using
    Google OR-Tools, then splits the stops across the trucks.
-   *Be accurate here:* on the seeded demo dataset the headline totals
-   (238.4 → 195.6 mi, $68.40, 22%) are pinned to fixed demo targets in
-   `services/api/app/services/optimization.py`; the per-route split comes from
-   the real solver. Don't present the headline savings as measured results.
+   The totals are the solver's own for the 22 sample shipments: 92.0 → 39.3 mi
+   against a naive "stops in manifest order" baseline. Two things to say
+   plainly if asked: miles are road-adjusted straight-line estimates, not
+   turn-by-turn routing, and the late-risk figure is a rough estimate from miles
+   saved, not a measurement.
 5. **Live Tracking.** Start the simulator. The status dot goes to Live, truck
    cards update and pings stream into the Live Event Stream over a WebSocket.
 6. **Under the hood (1–2 minutes, in the editor or terminal).**

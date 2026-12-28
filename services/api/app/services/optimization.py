@@ -7,12 +7,9 @@ Works in both data modes:
 - Fixtures only → inputs come from the seeded sample data and jobs live in an
   in-process store, so the demo (and the test suite) works without Docker.
 
-Demo calibration: when the run is the seeded Erie demo dataset (detected by
-`is_seeded_demo_run` from stable markers — the seeded fleet plus seeded
-tracking numbers/customers, not an exact shipment count), headline metrics are
-normalized to the locked UI targets (238.4 → 195.6 mi, $68.40 fuel, 1h34m,
-−22% late risk). Per-route miles are scaled from the real OR-Tools solution so
-route shapes stay genuine; only the totals are pinned.
+Every run reports the solver's own numbers: the baseline is a naive plan
+(stops in manifest order, split evenly across the fleet) and the optimized
+miles are the OR-Tools solution. Nothing is pinned to display targets.
 """
 
 import logging
@@ -80,28 +77,9 @@ PLANNABLE_STATUSES = (
 _SHIFT_START_MIN = 7 * 60  # drivers may leave the depot from 7:00 AM
 _SHIFT_END_MIN = 18 * 60  # all routes wrap by 6:00 PM
 
-# ---------------------------------------------------------------------------
-# Seeded-demo calibration (see module docstring + docs/optimization.md)
-# ---------------------------------------------------------------------------
-
-# Stable markers of the seeded RoutePulse Erie demo dataset, valid in both data
-# modes: the fixtures bundle 22 shipments (RPL-2026-0001…0022, slug ids) and
-# supabase/seed.sql ships 35 (RPL-2026-0001…0035, fixed UUID blocks). CSV
-# imports continue the tracking sequence from 0036 and create random-UUID
-# customers, so they never match these markers.
-_DEMO_TRACKING_NUMBERS = frozenset(f"RPL-2026-{n:04d}" for n in range(1, 36))
-_DEMO_CUSTOMER_ID_PREFIXES = ("cust-", "40000000-0000-4000-a000-")
-_DEMO_VEHICLE_LABELS = frozenset({"Truck 04", "Truck 12", "Truck 18", "Truck 21", "Truck 27"})
-_DEMO_DRIVER_NAMES = frozenset(
-    {"Marcus Johnson", "Sarah Chen", "David Kim", "Elena Rodriguez", "James Carter"}
-)
-# Most of the run must be the seeded manifest — a few extra rows (e.g. a small
-# same-day test import) keep calibration on; a real imported manifest does not.
-_DEMO_MIN_SEEDED_SHIPMENTS = 10
-_DEMO_MIN_SEEDED_SHARE = 0.75
 @dataclass(frozen=True)
 class RunMetrics:
-    """Headline numbers of one optimization run (calibrated or raw)."""
+    """Headline numbers of one optimization run."""
 
     baseline_miles: float
     optimized_miles: float
@@ -111,16 +89,6 @@ class RunMetrics:
     late_risk_reduced_percent: int
 
 
-_DEMO_TARGETS = RunMetrics(
-    baseline_miles=238.4,
-    optimized_miles=195.6,
-    miles_saved=42.8,
-    fuel_saved=68.40,
-    time_saved_minutes=94,
-    late_risk_reduced_percent=22,
-)
-_DEMO_EFFICIENCY = {"ERP-104": 94, "ERP-112": 88, "ERP-118": 91, "ERP-121": 84, "ERP-127": 90}
-
 # Fixture-mode job store so GET /jobs/{id} and save work without a database.
 _LOCAL_JOBS: dict[str, OptimizationJob] = {}
 _LOCAL_SAVED: set[str] = set()
@@ -128,42 +96,6 @@ _LOCAL_SAVED: set[str] = set()
 
 class OptimizationError(Exception):
     """The run cannot start or produced no usable plan (graceful failure)."""
-
-
-def is_seeded_demo_run(
-    shipments: list[Shipment],
-    vehicles: list[Vehicle],
-    drivers_by_vehicle: dict[str, Driver],
-) -> bool:
-    """Detect the seeded RoutePulse Erie portfolio-demo dataset.
-
-    Marker-based rather than an exact shipment count, so it holds whether the
-    run covers the 22 bundled fixtures, the 35-shipment supabase seed, or the
-    seed plus a couple of stray demo rows:
-
-    - the fleet is exactly the seeded Erie fleet (Truck 04/12/18/21/27 driven
-      by the five seeded drivers), and
-    - the dominant share of shipments carries seeded markers (a seeded
-      tracking number on a seeded customer record).
-
-    Imported CSV manifests get fresh tracking numbers (0036+) and random-UUID
-    customers, so they stay uncalibrated.
-    """
-    if not shipments or not vehicles:
-        return False
-    if not all(v.label in _DEMO_VEHICLE_LABELS for v in vehicles):
-        return False
-    drivers = [drivers_by_vehicle[v.id] for v in vehicles if v.id in drivers_by_vehicle]
-    if not drivers or not all(d.full_name in _DEMO_DRIVER_NAMES for d in drivers):
-        return False
-    seeded = sum(
-        1
-        for s in shipments
-        if s.tracking_number in _DEMO_TRACKING_NUMBERS
-        and s.customer_id.startswith(_DEMO_CUSTOMER_ID_PREFIXES)
-    )
-    share = seeded / len(shipments)
-    return seeded >= _DEMO_MIN_SEEDED_SHIPMENTS and share >= _DEMO_MIN_SEEDED_SHARE
 
 
 # ---------------------------------------------------------------------------
@@ -328,9 +260,7 @@ def _solve(
     if not solution.routes:
         raise OptimizationError("The solver could not place any shipment on a route.")
 
-    calibrated = is_seeded_demo_run(shipments, vehicles, drivers_by_vehicle)
     raw_optimized = solution.total_miles
-    scale = _DEMO_TARGETS.optimized_miles / raw_optimized if calibrated else 1.0
 
     shipments_by_id = {s.id: s for s in shipments}
     routes: list[OptimizedRoute] = []
@@ -343,13 +273,13 @@ def _solve(
 
         stop_sequence = [
             _to_optimized_stop(
-                order, ps.arrival_min, ps.distance_from_previous_mi * scale,
+                order, ps.arrival_min, ps.distance_from_previous_mi,
                 shipments_by_id[ps.stop.id], customers[shipments_by_id[ps.stop.id].customer_id],
                 midnight,
             )
             for order, ps in enumerate(planned.stops, start=1)
         ]
-        route_miles = round(planned.total_miles * scale, 1)
+        route_miles = round(planned.total_miles, 1)
         routes.append(
             OptimizedRoute(
                 route_code=code,
@@ -359,9 +289,7 @@ def _solve(
                 truck_number=vehicle.label,
                 stops=len(stop_sequence),
                 total_miles=route_miles,
-                efficiency_score=_efficiency_score(
-                    code, route_miles, len(stop_sequence), calibrated
-                ),
+                efficiency_score=_efficiency_score(route_miles, len(stop_sequence)),
                 duration_minutes=planned.duration_minutes,
                 start_time=midnight + timedelta(minutes=planned.start_min),
                 end_time=midnight + timedelta(minutes=planned.end_min),
@@ -370,22 +298,21 @@ def _solve(
         )
     routes.sort(key=lambda r: r.route_code)
 
-    if calibrated:
-        metrics = _DEMO_TARGETS
-    else:
-        baseline = round(max(naive_miles, raw_optimized), 1)
-        optimized = round(raw_optimized, 1)
-        saved = round(baseline - optimized, 1)
-        metrics = RunMetrics(
-            baseline_miles=baseline,
-            optimized_miles=optimized,
-            miles_saved=saved,
-            fuel_saved=round(saved * request.fuel_cost_per_mile, 2),
-            time_saved_minutes=round(travel_minutes(saved)),
-            late_risk_reduced_percent=(
-                min(35, max(0, round(saved / baseline * 100))) if baseline else 0
-            ),
-        )
+    baseline = round(max(naive_miles, raw_optimized), 1)
+    optimized = round(raw_optimized, 1)
+    saved = round(baseline - optimized, 1)
+    metrics = RunMetrics(
+        baseline_miles=baseline,
+        optimized_miles=optimized,
+        miles_saved=saved,
+        fuel_saved=round(saved * request.fuel_cost_per_mile, 2),
+        time_saved_minutes=round(travel_minutes(saved)),
+        # Rough estimate: scales with the share of distance saved, capped at 35%.
+        # The solver does not model the baseline's ETAs, so this is not measured.
+        late_risk_reduced_percent=(
+            min(35, max(0, round(saved / baseline * 100))) if baseline else 0
+        ),
+    )
 
     return OptimizationRunResult(
         job_id=job_id,
@@ -398,7 +325,7 @@ def _solve(
             time_window_constraints="applied" if request.respect_time_windows else "skipped",
             capacity_constraints="applied" if request.avoid_overloaded_vehicles else "skipped",
             optimization_status="completed",
-            demo_calibration="applied" if calibrated else "off",
+            demo_calibration="off",
         ),
         baseline_miles=metrics.baseline_miles,
         optimized_miles=metrics.optimized_miles,
@@ -426,9 +353,7 @@ def _route_code(vehicle_label: str, index: int, used: set[str]) -> str:
     return code
 
 
-def _efficiency_score(code: str, miles: float, stop_count: int, calibrated: bool) -> int:
-    if calibrated and code in _DEMO_EFFICIENCY:
-        return _DEMO_EFFICIENCY[code]
+def _efficiency_score(miles: float, stop_count: int) -> int:
     # Fewer miles per stop = tighter route. ~2 mi/stop scores ~94, ~6 mi/stop ~82.
     miles_per_stop = miles / stop_count if stop_count else 0.0
     return max(70, min(98, round(100 - miles_per_stop * 3)))

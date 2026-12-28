@@ -97,7 +97,7 @@ without Docker but resets on API restart.
 
 | Method | Path                                  | Purpose                                            |
 | ------ | ------------------------------------- | -------------------------------------------------- |
-| GET    | `/api/v1/optimization/jobs`           | List solver runs (fixture: the 42.8-mi-saved morning run) |
+| GET    | `/api/v1/optimization/jobs`           | List solver runs (fixture: the 52.7-mi-saved morning run) |
 | GET    | `/api/v1/optimization/jobs/{id}`      | Job status + `resultJson` (succeeded) or `errorMessage` (failed) |
 | POST   | `/api/v1/optimization/jobs`           | Run the VRP solver; returns the run summary + optimized routes. Body options: `objective`, `respectTimeWindows`, `balanceWorkload`, `avoidOverloadedVehicles`, `prioritizeHighPriority`, `fuelCostPerMile`, `maxRouteDurationHours`, `shipmentIds`, `vehicleIds` (all optional). Failures return `status: "failed"` in the body, not a 5xx |
 | POST   | `/api/v1/optimization/jobs/{id}/save` | Persist the plan as `routes` + `route_stops`, assign drivers/vehicles, mark pending shipments assigned (idempotent) |
@@ -108,11 +108,11 @@ without Docker but resets on API restart.
 ```json
 {
   "jobId": "…", "status": "completed", "solver": "Google OR-Tools",
-  "baselineMiles": 238.4, "optimizedMiles": 195.6, "milesSaved": 42.8,
-  "fuelSaved": 68.4, "timeSavedMinutes": 94, "lateRiskReducedPercent": 22,
+  "baselineMiles": 92.0, "optimizedMiles": 39.3, "milesSaved": 52.7,
+  "fuelSaved": 84.32, "timeSavedMinutes": 113, "lateRiskReducedPercent": 35,
   "routes": [{
     "routeCode": "ERP-104", "driverName": "Marcus Johnson", "truckNumber": "Truck 04",
-    "stops": 6, "totalMiles": 29.4, "efficiencyScore": 94,
+    "stops": 6, "totalMiles": 5.9, "efficiencyScore": 97,
     "stopSequence": [{ "stopOrder": 1, "shipmentId": "…", "customerName": "…",
       "address": "…", "eta": "…", "deliveryWindow": "8:30 AM – 10:30 AM",
       "priority": "priority", "riskLevel": "on_time" }]

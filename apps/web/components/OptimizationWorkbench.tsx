@@ -33,7 +33,6 @@ export interface InitialMetrics {
   fuelSavedUsd: number;
   timeSaved: string;
   lateRiskReductionPct: number;
-  estimatedDailySavingsUsd: number;
   vehicles: number;
   stops: number;
 }
@@ -215,7 +214,6 @@ export function OptimizationWorkbench({
         fuelSavedUsd: result.fuelSaved,
         timeSaved: formatMinutes(result.timeSavedMinutes),
         lateRiskReductionPct: result.lateRiskReducedPercent,
-        estimatedDailySavingsUsd: metrics.estimatedDailySavingsUsd,
         vehicles: result.routes.length,
         stops: result.routes.reduce((total, route) => total + route.stops, 0),
       }
@@ -403,11 +401,9 @@ export function OptimizationWorkbench({
                 })}
               </ol>
             ) : null}
-            {result?.solverStatus.demoCalibration === 'applied' ? (
-              <p className="mt-3 border-t border-navy-700 pt-2 text-[11px] text-slate-500">
-                Seeded demo run — metrics calibrated to the reference targets.
-              </p>
-            ) : null}
+            <p className="mt-3 border-t border-navy-700 pt-2 text-[11px] text-slate-500">
+              Miles are road-adjusted straight-line estimates, not turn-by-turn routing.
+            </p>
           </section>
         </div>
 
@@ -433,7 +429,7 @@ export function OptimizationWorkbench({
               variant="warning"
               label="Late Risk"
               value={`${o.lateRiskReductionPct}%`}
-              sub="Reduction vs yesterday"
+              sub="Estimate from miles saved"
               icon="trendDown"
             />
           </div>
@@ -495,17 +491,17 @@ export function OptimizationWorkbench({
           <>
             <span className="shrink-0">
               <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                Estimated daily savings
+                Estimated fuel savings
               </span>
               <span className="tnum block text-lg font-bold text-emerald-600">
-                ${o.estimatedDailySavingsUsd.toFixed(2)}
+                ${o.fuelSavedUsd.toFixed(2)}
               </span>
             </span>
             <span className="hidden border-l border-slate-200 pl-3 text-sm text-slate-500 lg:block">
               {saveMessage ??
                 (result
                   ? `Optimized result generated just now. All ${o.stops} shipments successfully allocated to ${o.vehicles} vehicles.`
-                  : `Optimized result generated 2 minutes ago. All ${o.stops} shipments successfully allocated to ${o.vehicles} vehicles.`)}
+                  : `From this morning's optimization run. All ${o.stops} shipments allocated to ${o.vehicles} vehicles.`)}
             </span>
           </>
         }

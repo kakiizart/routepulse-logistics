@@ -74,9 +74,7 @@ export function DashboardView({ liveRoutes, scheduledRoutes, kpis, overview, liv
           label="Deliveries Today"
           value={String(kpi.deliveriesToday)}
           icon="truck"
-          delta="+8%"
-          deltaTone="positive"
-          sub="vs yesterday (115)"
+          sub="Scheduled stops across all routes"
         />
         <MetricCard
           label="On-Time Rate"
@@ -105,7 +103,7 @@ export function DashboardView({ liveRoutes, scheduledRoutes, kpis, overview, liv
           label="Late-Risk Reduction"
           value={`${kpi.lateRiskReductionPct}%`}
           icon="alertTriangle"
-          sub={`${stopsAtRisk} stops currently at risk`}
+          sub={`Estimate · ${stopsAtRisk} stops at risk now`}
         />
       </div>
 

@@ -34,7 +34,7 @@ def test_get_route(client: TestClient) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert body["totalDistanceMi"] == 34.2
+    assert body["totalDistanceMi"] == 19.0
     assert body["status"] == "in_progress"
 
 
@@ -52,3 +52,22 @@ def test_list_route_stops(client: TestClient) -> None:
 def test_get_route_not_found(client: TestClient) -> None:
     assert client.get("/api/v1/routes/rt-erp-999").status_code == 404
     assert client.get("/api/v1/routes/rt-erp-999/stops").status_code == 404
+
+
+def test_fixture_route_miles_match_their_stops() -> None:
+    """Each seeded route's mileage is the road-adjusted distance of driving its
+    stops in order from the depot and back, the same measure the optimizer uses."""
+    from app.db.fixtures import SAMPLE_CUSTOMERS, SAMPLE_ROUTES, SAMPLE_SHIPMENTS
+    from app.optimization.distance import road_miles
+    from app.services.optimization import DEPOT_LATLNG, _stop_latlng
+
+    shipments = {s.id: s for s in SAMPLE_SHIPMENTS}
+    customers = {c.id: c for c in SAMPLE_CUSTOMERS}
+    for route in SAMPLE_ROUTES:
+        points = [DEPOT_LATLNG]
+        for stop in sorted(route.stops, key=lambda s: s.sequence):
+            shipment = shipments[stop.shipment_id]
+            points.append(_stop_latlng(shipment, customers[shipment.customer_id]))
+        points.append(DEPOT_LATLNG)
+        miles = sum(road_miles(points[i], points[i + 1]) for i in range(len(points) - 1))
+        assert route.total_distance_mi == round(miles, 1), route.code

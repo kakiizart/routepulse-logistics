@@ -8,10 +8,10 @@ def test_kpis(client: TestClient) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert body["values"]["deliveriesToday"] == 124
+    assert body["values"]["deliveriesToday"] == 22
     assert body["values"]["onTimeDeliveryPct"] == 92.6
-    assert body["values"]["milesSaved"] == 42.8
-    assert body["values"]["fuelCostSavedUsd"] == 68.4
+    assert body["values"]["milesSaved"] == 52.7
+    assert body["values"]["fuelCostSavedUsd"] == 84.32
     assert body["ranges"]["onTimeDeliveryPct"] == "91–94%"
 
 
@@ -29,7 +29,7 @@ def test_overview(client: TestClient) -> None:
     assert body["routes"]["total"] == 5
     assert body["routes"]["stopsTotal"] == 22
     assert body["routes"]["stopsCompleted"] == 6
-    assert body["kpis"]["values"]["deliveriesToday"] == 124
+    assert body["kpis"]["values"]["deliveriesToday"] == 22
 
 
 def test_time_series_on_time_rate(client: TestClient) -> None:
