@@ -226,9 +226,16 @@ export type TrackingSocketMessage =
   | { event: 'heartbeat'; at: string }
   | { event: 'pong' };
 
-/** Browser WebSocket URL for the dispatcher live-tracking stream. */
-export function dispatchTrackingWsUrl(): string {
-  return `${API_BASE_URL.replace(/^http/, 'ws')}/api/v1/ws/dispatch/live-tracking`;
+/**
+ * Browser WebSocket URL for the dispatcher live-tracking stream.
+ *
+ * Browsers cannot set an Authorization header on a WebSocket, so the API reads
+ * the bearer token from `?token=`. Without it, a signed-in dispatcher is
+ * rejected (close code 1008) whenever the API runs with AUTH_ENABLED=true.
+ */
+export function dispatchTrackingWsUrl(token?: string | null): string {
+  const base = `${API_BASE_URL.replace(/^http/, 'ws')}/api/v1/ws/dispatch/live-tracking`;
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
 }
 
 // ---------------------------------------------------------------------------

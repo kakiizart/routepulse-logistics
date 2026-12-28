@@ -77,3 +77,18 @@ describe('api-client token forwarding', () => {
     expect(url as string).toContain('http://test-api');
   });
 });
+
+describe('dispatchTrackingWsUrl', () => {
+  it('passes the dispatcher token as ?token= so the API can authorize the socket', async () => {
+    const { dispatchTrackingWsUrl } = await loadApiClient();
+    expect(dispatchTrackingWsUrl('abc.def+ghi')).toBe(
+      'ws://test-api/api/v1/ws/dispatch/live-tracking?token=abc.def%2Bghi',
+    );
+  });
+
+  it('omits the query string when there is no token (local demo mode)', async () => {
+    const { dispatchTrackingWsUrl } = await loadApiClient();
+    expect(dispatchTrackingWsUrl()).toBe('ws://test-api/api/v1/ws/dispatch/live-tracking');
+    expect(dispatchTrackingWsUrl(null)).toBe('ws://test-api/api/v1/ws/dispatch/live-tracking');
+  });
+});

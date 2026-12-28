@@ -175,7 +175,7 @@ export function LiveTrackingBoard({ initialRoutes }: LiveTrackingBoardProps) {
       if (closedRef.current) return;
       let socket: WebSocket;
       try {
-        socket = new WebSocket(dispatchTrackingWsUrl());
+        socket = new WebSocket(dispatchTrackingWsUrl(tokenRef.current));
       } catch {
         scheduleRetry();
         return;
