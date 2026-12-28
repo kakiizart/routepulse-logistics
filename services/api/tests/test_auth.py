@@ -185,3 +185,38 @@ def test_service_account_key_bypasses_jwt(client: TestClient) -> None:
     finally:
         _cfg.get_settings = old_get
         _auth_core.get_settings = old_get
+
+
+def test_dev_driver_header_ignored_when_auth_enabled(client: TestClient) -> None:
+    """X-Dev-Driver-Id must never stand in for a token once auth is on."""
+    from app.core.config import get_settings
+
+    original = get_settings()
+
+    class _AuthOn:
+        auth_enabled = True
+        jwt_secret = "not-a-real-secret"
+        jwt_algorithm = "HS256"
+        jwt_audience = "authenticated"
+        service_account_key = ""
+        dev_auth_user_id = original.dev_auth_user_id
+        dev_auth_org_id = original.dev_auth_org_id
+        dev_auth_role = original.dev_auth_role
+
+    import app.core.auth as _auth_core
+    import app.core.config as _cfg
+
+    old_get = _cfg.get_settings
+    _cfg.get_settings = lambda: _AuthOn()  # type: ignore[assignment]
+    _auth_core.get_settings = lambda: _AuthOn()  # type: ignore[assignment]
+
+    try:
+        response = client.post(
+            "/api/v1/drivers/drv-marcus-johnson/location",
+            json={"lat": 42.1301, "lng": -80.0855},
+            headers={"X-Dev-Driver-Id": "drv-marcus-johnson"},
+        )
+        assert response.status_code == 401
+    finally:
+        _cfg.get_settings = old_get
+        _auth_core.get_settings = old_get

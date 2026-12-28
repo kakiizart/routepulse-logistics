@@ -157,6 +157,7 @@ async def _resolve_membership(
 async def get_principal(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     x_org_id: Annotated[str | None, Header(alias="X-Org-Id")] = None,
+    x_dev_driver_id: Annotated[str | None, Header(alias="X-Dev-Driver-Id")] = None,
 ) -> Principal:
     """FastAPI dependency that resolves the caller's Principal for a request.
 
@@ -166,8 +167,18 @@ async def get_principal(
 
     # ------------------------------------------------------------------
     # 1. Dev bypass — AUTH_ENABLED=false skips all verification.
+    #    X-Dev-Driver-Id lets local tools (scripts/simulate_gps.py) act as a
+    #    specific driver. It is read ONLY in this branch, so it has no effect
+    #    when auth is enabled (and auth cannot be disabled outside local dev).
     # ------------------------------------------------------------------
     if not settings.auth_enabled:
+        if x_dev_driver_id:
+            return Principal(
+                user_id=settings.dev_auth_user_id,
+                org_id=settings.dev_auth_org_id,
+                role=UserRole.DRIVER,
+                driver_id=x_dev_driver_id,
+            )
         return Principal(
             user_id=settings.dev_auth_user_id,
             org_id=settings.dev_auth_org_id,

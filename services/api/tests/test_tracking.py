@@ -251,3 +251,34 @@ def test_websocket_snapshot_and_location_event(
         assert event["truckNumber"] == "Truck 18"
         assert (event["lat"], event["lng"]) == (42.12, -80.155)
         assert event["riskLevel"] == "on_time"
+
+
+# --------------------------------------------------------------------------- #
+# Dev-mode driver header (used by scripts/simulate_gps.py)
+# --------------------------------------------------------------------------- #
+
+
+def test_dev_driver_header_allows_location_post_when_auth_disabled(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/drivers/drv-marcus-johnson/location",
+        json={"lat": 42.1301, "lng": -80.0855, "speed": 21.0, "heading": 90},
+        headers={"X-Dev-Driver-Id": "drv-marcus-johnson"},
+    )
+    assert response.status_code == 200
+
+
+def test_dev_driver_header_still_scoped_to_own_driver(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/drivers/drv-sarah-chen/location",
+        json={"lat": 42.1301, "lng": -80.0855},
+        headers={"X-Dev-Driver-Id": "drv-marcus-johnson"},
+    )
+    assert response.status_code == 403
+
+
+def test_location_post_without_dev_header_is_driver_only(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/drivers/drv-marcus-johnson/location",
+        json={"lat": 42.1301, "lng": -80.0855},
+    )
+    assert response.status_code == 403

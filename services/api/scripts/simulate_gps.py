@@ -112,7 +112,13 @@ def post_ping(client: httpx.Client, sim: SimDriver) -> None:
         "heading": sim.heading,
         "recordedAt": datetime.now(tz=EASTERN).isoformat(),
     }
-    response = client.post(f"/api/v1/drivers/{sim.driver_id}/location", json=body)
+    # The location endpoint is driver-only. With AUTH_ENABLED=false the API accepts
+    # X-Dev-Driver-Id to act as that driver; the header is ignored when auth is on.
+    response = client.post(
+        f"/api/v1/drivers/{sim.driver_id}/location",
+        json=body,
+        headers={"X-Dev-Driver-Id": sim.driver_id},
+    )
     if response.status_code == 200:
         # ASCII only: Windows consoles often run cp1252.
         print(f"  {sim.name:<17} -> ({body['lat']}, {body['lng']}) {body['speed']} mph")
