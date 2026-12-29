@@ -244,6 +244,31 @@ export function OptimizationWorkbench({
 
   return (
     <>
+      <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-card">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+            Baseline vs Optimized
+          </p>
+          <p className="tnum mt-2 text-lg font-bold text-slate-900">
+            {o.baselineMiles.toFixed(1)} <span aria-hidden>→</span>
+            <span className="sr-only">down to</span> {o.optimizedMiles.toFixed(1)} mi
+          </p>
+          <p className="tnum mt-1 text-xs font-semibold text-emerald-600">
+            ≈{reductionPct}% less distance
+          </p>
+        </div>
+        <MetricCard label="Miles Saved" value={o.milesSaved.toFixed(1)} unit="mi" deltaTone="positive" />
+        <MetricCard label="Fuel Saved" value={`$${o.fuelSavedUsd.toFixed(2)}`} sub="Daily estimate" />
+        <MetricCard label="Time Saved" value={o.timeSaved} sub="Total fleet" />
+        <MetricCard
+          variant="warning"
+          label="Late Risk"
+          value={`${o.lateRiskReductionPct}%`}
+          sub="Estimate from miles saved"
+          icon="trendDown"
+        />
+      </div>
+
       <div className="grid gap-6 xl:grid-cols-[280px_1fr_300px]">
         {/* Setup rail */}
         <div className="space-y-6">
@@ -409,31 +434,6 @@ export function OptimizationWorkbench({
 
         {/* Center column */}
         <div className="min-w-0 space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-card">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                Baseline vs Optimized
-              </p>
-              <p className="tnum mt-2 text-lg font-bold text-slate-900">
-                {o.baselineMiles.toFixed(1)} <span aria-hidden>→</span>
-                <span className="sr-only">down to</span> {o.optimizedMiles.toFixed(1)} mi
-              </p>
-              <p className="tnum mt-1 text-xs font-semibold text-emerald-600">
-                ≈{reductionPct}% less distance
-              </p>
-            </div>
-            <MetricCard label="Miles Saved" value={o.milesSaved.toFixed(1)} unit="mi" deltaTone="positive" />
-            <MetricCard label="Fuel Saved" value={`$${o.fuelSavedUsd.toFixed(2)}`} sub="Daily estimate" />
-            <MetricCard label="Time Saved" value={o.timeSaved} sub="Total fleet" />
-            <MetricCard
-              variant="warning"
-              label="Late Risk"
-              value={`${o.lateRiskReductionPct}%`}
-              sub="Estimate from miles saved"
-              icon="trendDown"
-            />
-          </div>
-
           <Panel bodyClassName="p-3">
             <MapView className="h-[330px]" />
           </Panel>

@@ -5,18 +5,19 @@ fixture mode: no Docker, no Supabase project and no Mapbox token needed.
 
 ## Before the meeting (run it once the day before)
 
-Three terminals from the repo root, on branch `demo/vaulter-jan5` or `main`
-once it is merged. Commands are PowerShell (Windows).
+Three terminals from the repo root, on `main`. Commands are PowerShell
+(Windows). They call the virtual environment's Python directly, so you don't
+need `Activate.ps1`, which PowerShell blocks by default unless its script
+policy allows it.
 
 **Terminal 1: API**
 
 ```powershell
 cd services/api
 Copy-Item .env.example .env          # AUTH_ENABLED=false, falls back to fixture data
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
-uvicorn app.main:app --port 8000
+python -m venv .venv                 # or: py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
 ```
 
 Check it: open http://localhost:8000/health. `"status": "degraded"` with
@@ -43,8 +44,7 @@ during a live demo.
 
 ```powershell
 cd services/api
-.venv\Scripts\Activate.ps1
-python scripts/simulate_gps.py --all --interval 2
+.venv\Scripts\python scripts/simulate_gps.py --all --interval 2
 ```
 
 ## The walkthrough
@@ -66,13 +66,14 @@ python scripts/simulate_gps.py --all --interval 2
    plainly if asked: miles are road-adjusted straight-line estimates, not
    turn-by-turn routing, and the late-risk figure is a rough estimate from miles
    saved, not a measurement.
-5. **Live Tracking.** Start the simulator. The status dot goes to Live, truck
-   cards update and pings stream into the Live Event Stream over a WebSocket.
+5. **Live Tracking.** Start the simulator. The status dot shows Live and pings
+   stream into the Live Event Stream over a WebSocket. Scroll down to show the
+   stream: without a Mapbox token the map and truck cards stay as they are.
 6. **Under the hood (1–2 minutes, in the editor or terminal).**
    - `supabase/migrations/0005_rls.sql`: row-level security per organization.
    - `services/api/app/core/auth.py`: JWT verification and role checks
      (dispatcher, driver, admin).
-   - Run `pytest` in `services/api`: unit and API tests pass in fixture mode;
+   - Run `.venv\Scripts\python -m pytest` in `services/api`: unit and API tests pass in fixture mode;
      the database and RLS tests skip unless a local Postgres is running.
 7. **Optional: driver app.** `pnpm --filter @routepulse/mobile web` shows the
    Expo driver screens in the browser.
@@ -84,8 +85,9 @@ python scripts/simulate_gps.py --all --interval 2
 - What I'd point to: tenant isolation in the database with RLS, a FastAPI
   backend with JWT and role-based access, an OR-Tools optimizer, and a test
   suite that runs in CI.
-- What's next: real optimizer numbers in the UI, a hosted deployment, and the
-  dashboard map wired to live truck positions.
+- What's next: a hosted deployment, and the maps wired to live truck
+  positions (today the map is a static demo map and the pings show in the
+  Live Event Stream).
 
 ## If something goes wrong
 

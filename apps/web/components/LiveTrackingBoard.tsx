@@ -270,7 +270,7 @@ export function LiveTrackingBoard({ initialRoutes }: LiveTrackingBoardProps) {
             <LiveFleetMap fleet={liveRows} className="h-[430px]" />
           ) : (
             <MapFallback
-              notice="Mapbox token missing — showing RoutePulse demo map."
+              notice="Demo map of the Erie service area"
               className="h-[430px]"
             />
           )}
