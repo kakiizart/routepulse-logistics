@@ -1,7 +1,8 @@
-# RoutePulse live demo script (about 7 minutes)
+# RoutePulse live demo script (about 9 minutes)
 
-A walkthrough for showing RoutePulse on a laptop. It runs fully local in
-fixture mode: no Docker, no Supabase project and no Mapbox token needed.
+A walkthrough for showing RoutePulse on a laptop. Steps 1 to 5 run fully local
+in fixture mode: no Docker, no Supabase project and no Mapbox token needed.
+Step 6, the access-rules part, needs Docker Desktop for a local Postgres.
 
 ## Before the meeting (run it once the day before)
 
@@ -47,6 +48,24 @@ cd services/api
 .venv\Scripts\python scripts/simulate_gps.py --all --interval 2
 ```
 
+**Terminal 4: database for the access-rules step** (needs Docker Desktop)
+
+Start this only after Terminal 1 is already running. The API checks for
+Postgres once, when it starts. If it finds this database, the dashboard
+switches to the older figures in `supabase/seed.sql` (124 deliveries,
+$68.40) and no longer matches the walkthrough.
+
+```powershell
+docker compose -f infra/docker-compose.yml up -d --wait postgres
+docker cp supabase/seed.sql routepulse-postgres:/tmp/seed.sql
+docker exec routepulse-postgres psql -U routepulse -d routepulse -v ON_ERROR_STOP=1 -f /tmp/seed.sql
+cd services/api
+.venv\Scripts\python -m pytest tests/test_rls.py -rA    # expect 17 passed, not skipped
+```
+
+The first command applies the five migrations when the container is created.
+Run the seed once; after that, the first command is enough. Docker restarts this database on its own after a reboot, so stop it (`docker compose -f infra/docker-compose.yml stop postgres`) before you start the API on the day.
+
 ## The walkthrough
 
 1. **Sign in** (http://localhost:3000). Demo mode skips sign-in and opens the
@@ -69,12 +88,32 @@ cd services/api
 5. **Live Tracking.** Start the simulator. The status dot shows Live and pings
    stream into the Live Event Stream over a WebSocket. Scroll down to show the
    stream: without a Mapbox token the map and truck cards stay as they are.
-6. **Under the hood (1–2 minutes, in the editor or terminal).**
-   - `supabase/migrations/0005_rls.sql`: row-level security per organization.
-   - `services/api/app/core/auth.py`: JWT verification and role checks
-     (dispatcher, driver, admin).
-   - Run `.venv\Scripts\python -m pytest` in `services/api`: unit and API tests pass in fixture mode;
-     the database and RLS tests skip unless a local Postgres is running.
+6. **Two users, two views (about 2 minutes, editor and Terminal 4).** This
+   is the access-rules part: each company's data stays apart, and a driver
+   sees only their own work.
+   - Open `services/api/tests/test_rls.py` at
+     `test_dispatcher_a_cannot_read_org_b_drivers`. It signs in to the
+     database as a dispatcher at company A, the way Supabase does, and reads
+     every driver: only company A's 5 drivers come back, and company B's are
+     invisible. `test_dispatcher_b_only_sees_org_b` is the same check from
+     the other side.
+   - Point at `test_driver_a_reads_only_own_route` and
+     `test_driver_a_cannot_update_unassigned_stop`: a driver sees only their
+     own route and can't change another driver's stop.
+   - Open `supabase/migrations/0005_rls.sql` at `drivers_dispatch_manage` and
+     `shipments_dispatch_manage`: a row is visible only when
+     `private.has_org_role(organization_id, ...)` says the user is an admin or
+     dispatcher in that row's company. The `with check` line also stops anyone
+     writing a row into another company.
+   - Run `.venv\Scripts\python -m pytest tests/test_rls.py -rA` in
+     `services/api`. All 17 database checks pass by name, live.
+   - Say plainly if asked: these checks run against a real Postgres database
+     on the laptop, but GitHub's automatic test run has no database, so they
+     skip there. The API also checks the token and role first
+     (`services/api/app/core/auth.py`); RLS is the second layer.
+   - If he brings up Firestore: the same idea there is a security rule that
+     compares `request.auth` with the document's hub or company id. I know the
+     idea and I'm still learning the syntax.
 7. **Optional: driver app.** `pnpm --filter @routepulse/mobile web` shows the
    Expo driver screens in the browser.
 
@@ -84,7 +123,7 @@ cd services/api
   practices, not a deployed product with real customers.
 - What I'd point to: tenant isolation in the database with RLS, a FastAPI
   backend with JWT and role-based access, an OR-Tools optimizer, and a test
-  suite that runs in CI.
+  suite that runs in CI (the 17 database checks run locally, not in CI yet).
 - What's next: a hosted deployment, and the maps wired to live truck
   positions (today the map is a static demo map and the pings show in the
   Live Event Stream).
@@ -96,3 +135,8 @@ cd services/api
   that `NEXT_PUBLIC_API_BASE_URL` in `apps/web/.env.local` is
   `http://localhost:8000`.
 - No moving trucks: Terminal 3 must be running; its output shows each ping.
+- RLS tests show "skipped": the database isn't up or wasn't seeded. Check
+  `docker ps` lists `routepulse-postgres`, then run the seed command again.
+- Dashboard shows 124 deliveries: the API started while Postgres was up.
+  Stop Terminal 1 with Ctrl+C, run `docker compose -f infra/docker-compose.yml stop postgres`,
+  start the API again, then start Postgres again for step 6.
